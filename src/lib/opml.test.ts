@@ -270,6 +270,7 @@ describe('opml - import/export (requires IndexedDB)', () => {
 				{ ...awkwardFeeds[2] },
 				{ ...awkwardFeeds[3] },
 				{ ...awkwardFeeds[4], folderId: 1 },
+				{ ...awkwardFeeds[5] },
 			] as unknown as Feed[];
 			const folders = [
 				{ ...awkwardFolders[0], id: 1 },
@@ -298,10 +299,11 @@ describe('opml - import/export (requires IndexedDB)', () => {
 			expect(parsed.opml.head.title).toBe('Vesper Subscriptions');
 		});
 
-		it('escapes an ampersand and an apostrophe and keeps them after parsing', () => {
+		it('escapes an ampersand and keeps an apostrophe literal', () => {
 			const { xml } = buildXml();
 			expect(xml).toContain('&amp;');
-			expect(xml).toContain('&apos;');
+			// An apostrophe needs no escape inside a double-quoted attribute.
+			expect(xml).toContain("text=\"Bimuyu's Blog &amp; Notes\"");
 
 			const parsed = parser.parse(xml);
 			const feed = parsed.opml.body.outline[0].outline[0];
@@ -332,6 +334,66 @@ describe('opml - import/export (requires IndexedDB)', () => {
 
 			expect(xml).not.toContain('Control\u0001');
 			expect(xml).toContain('text="ControlChar"');
+		});
+
+		it('encodes tab and newline so parsers do not turn them into spaces', () => {
+			const { xml } = buildXml();
+
+			expect(xml).toContain('Tab&#x9;And&#xA;Newline');
+
+			// The browser parser (same one the import path uses) must give the tab and newline back.
+			const doc = new DOMParser().parseFromString(xml, 'text/xml');
+			const feed = Array.from(doc.querySelectorAll('outline')).find(
+				(outline) => outline.getAttribute('xmlUrl') === 'https://whitespace.example/rss'
+			);
+			expect(feed?.getAttribute('text')).toBe('Tab\tAnd\nNewline');
+		});
+
+		it('round-trips titles, URLs and folders through DOMParser and importOPML', async () => {
+			const folders = [
+				{ ...awkwardFolders[0], id: 11 },
+				{ ...awkwardFolders[1], id: 12 },
+			] as Folder[];
+			const source = [
+				{ ...awkwardFeeds[0], folderId: 11 },
+				{ ...awkwardFeeds[1], folderId: 12 },
+				{ ...awkwardFeeds[2] },
+				{ ...awkwardFeeds[5], folderId: 11 },
+			] as unknown as Feed[];
+
+			const xml = generateOPML(source, folders);
+
+			// Same parser the import path uses.
+			const doc = new DOMParser().parseFromString(xml, 'text/xml');
+			expect(doc.querySelector('parsererror')).toBeNull();
+
+			await importOPML(new File([xml], 'roundtrip.opml', { type: 'text/xml' }));
+
+			const importedFeeds = await db.feeds.toArray();
+			const importedFolders = await db.folders.toArray();
+			const folderNameById = new Map(importedFolders.map((folder) => [folder.id, folder.name]));
+
+			expect(importedFeeds).toHaveLength(source.length);
+
+			for (const original of source) {
+				const restored = importedFeeds.find((feed) => feed.url === original.url);
+				expect(restored, original.url).toBeDefined();
+				expect(restored!.title).toBe(original.title);
+
+				const originalWebsite =
+					typeof original.website === 'string'
+						? original.website
+						: (original.website as { href: string }).href;
+				expect(restored!.website).toBe(originalWebsite);
+
+				if (original.folderId === 11) {
+					expect(folderNameById.get(restored!.folderId!)).toBe(awkwardFolders[0].name);
+				} else if (original.folderId === 12) {
+					expect(folderNameById.get(restored!.folderId!)).toBe(awkwardFolders[1].name);
+				} else {
+					expect(restored!.folderId).toBeUndefined();
+				}
+			}
 		});
 
 		it('keeps folder names escaped', () => {

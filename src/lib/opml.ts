@@ -26,8 +26,11 @@ function escapeXml(value: unknown): string {
     return textValue(value)
         .replace(XML_INVALID_CHARS, '')
         .replace(/&/g, '&amp;')
+        // Parsers normalize literal tab/LF/CR in attributes to spaces; keep them as references.
+        .replace(/\t/g, '&#x9;')
+        .replace(/\n/g, '&#xA;')
+        .replace(/\r/g, '&#xD;')
         .replace(/"/g, '&quot;')
-        .replace(/'/g, '&apos;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 }

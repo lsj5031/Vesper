@@ -36,4 +36,9 @@ export const feeds = [
 		title: 'Control\u0001Char',
 		website: 'https://control.example',
 	},
+	{
+		url: 'https://whitespace.example/rss',
+		title: 'Tab\tAnd\nNewline',
+		website: 'https://whitespace.example',
+	},
 ];
