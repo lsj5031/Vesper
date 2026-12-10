@@ -38,18 +38,12 @@ let showActionMenu = false;
 let isDark = true;
 const MAX_ANIMATED_LIST_ITEMS = 16;
 
-// TODO(integrator): drop these casts after Track A adds the gap fields to Feed in db.ts.
-type GapFields = {
-    gapFrom?: string;
-    gapTo?: string;
-    gapDetectedAt?: number;
-    gapDismissedAt?: number;
-    lastWindowSize?: number;
-};
-
 let pageCount = 1;
 let articlesTotalStore: Observable<number | undefined> | undefined;
-let searchPreSliceTotal: number | undefined;
+const searchMeta: { total: number | undefined } = { total: undefined };
+    function setSearchMeta(total: number | undefined) {
+        searchMeta.total = total;
+    }
 let lastCriteriaKey = "";
 let gapFeeds: Feed[] = [];
 
@@ -67,7 +61,7 @@ $: {
     if (criteriaKey !== lastCriteriaKey) {
         lastCriteriaKey = criteriaKey;
         pageCount = 1;
-        searchPreSliceTotal = undefined;
+        setSearchMeta(undefined);
     }
 }
 
@@ -100,7 +94,7 @@ $: {
             );
 
             if (candidateIds.length === 0) {
-                searchPreSliceTotal = 0;
+                setSearchMeta(0);
                 return [];
             }
 
@@ -132,7 +126,7 @@ $: {
                 results = results.filter((a) => a.read === 0);
             }
 
-            searchPreSliceTotal = results.length;
+            setSearchMeta(results.length);
             return results.slice(0, limitCount);
         }
 
@@ -327,8 +321,7 @@ function isProxyError(error: string | undefined): boolean {
 
 function hasActiveGap(feed: Feed | undefined): boolean {
     if (!feed) return false;
-    const gap = feed as Feed & GapFields;
-    return Boolean(gap.gapDetectedAt && gap.gapDismissedAt !== gap.gapDetectedAt);
+    return Boolean(feed.gapDetectedAt && feed.gapDismissedAt !== feed.gapDetectedAt);
 }
 
 function gapDateLabel(iso: string | undefined): string | undefined {
@@ -338,24 +331,19 @@ function gapDateLabel(iso: string | undefined): string | undefined {
 }
 
 function gapBannerText(feed: Feed): string {
-    const gap = feed as Feed & GapFields;
-    const from = gapDateLabel(gap.gapFrom);
-    const to = gapDateLabel(gap.gapTo);
+    const from = gapDateLabel(feed.gapFrom);
+    const to = gapDateLabel(feed.gapTo);
     const between = from && to ? ` between ${from} and ${to}` : "";
-    const windowPart = gap.lastWindowSize
-        ? ` — it only carries its latest ${gap.lastWindowSize} articles.`
+    const windowPart = feed.lastWindowSize
+        ? ` — it only carries its latest ${feed.lastWindowSize} articles.`
         : " — it only carries its latest articles.";
     return `You may have missed articles from this source${between}${windowPart}`;
 }
 
 async function dismissGap(feed: Feed | undefined) {
     if (!feed || feed.id === undefined) return;
-    const gap = feed as Feed & GapFields;
-    if (!gap.gapDetectedAt) return;
-    await db.feeds.update(
-        feed.id,
-        { gapDismissedAt: gap.gapDetectedAt } as unknown as Partial<Feed>
-    );
+    if (!feed.gapDetectedAt) return;
+    await db.feeds.update(feed.id, { gapDismissedAt: feed.gapDetectedAt });
 }
 
 async function dismissAllGaps() {
@@ -397,7 +385,7 @@ $: allVisibleSelected = totalVisible > 0 && selectedVisibleCount === totalVisibl
 $: gapFeeds = ($feedsStore || []).filter((feed) => hasActiveGap(feed));
 
 $: isSearchActive = tokenize($searchQuery).length > 0;
-$: totalArticlesForDisplay = isSearchActive ? searchPreSliceTotal : $articlesTotalStore;
+$: totalArticlesForDisplay = isSearchActive ? searchMeta.total : $articlesTotalStore;
 $: hasMoreArticles =
     totalArticlesForDisplay !== undefined &&
     ($articlesStore?.length ?? 0) < totalArticlesForDisplay;
