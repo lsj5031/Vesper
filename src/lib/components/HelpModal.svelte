@@ -1,34 +1,55 @@
 <script lang="ts">
+import { onMount } from "svelte";
 import { showHelp, themeMode } from "../stores";
-import { fade, scale } from "svelte/transition";
+import { scale } from "svelte/transition";
 import { quintOut } from "svelte/easing";
+import { openDialog, onDialogClosed } from "../dialog";
+
+let dialogEl: HTMLDialogElement | null = null;
+
+onMount(() => openDialog(dialogEl, "[data-safe-action]"));
 
 function close() {
+    dialogEl?.close();
+}
+
+function handleClose() {
+    onDialogClosed();
     $showHelp = false;
+}
+
+function handleBackdropClick(e: MouseEvent) {
+    if (e.target === dialogEl) close();
+}
+
+function handleKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape" && dialogEl?.open) {
+        e.preventDefault();
+        close();
+    }
 }
 
 let isDark: boolean;
 $: isDark = $themeMode === "dark";
 </script>
 
-<div
-    class="fixed inset-0 z-50 flex items-center justify-center"
-    style={`background:${isDark ? "rgba(0, 0, 0, 0.9)" : "rgba(255, 255, 255, 0.9)"}`}
-    transition:fade={{ duration: 200 }}
+<dialog
+    bind:this={dialogEl}
+    on:close={handleClose}
+    on:click={handleBackdropClick}
+    on:keydown={handleKeydown}
+    {...{ closedby: "any" }}
+    class="m-auto w-full max-w-md p-0 border border-o3-teal shadow-2xl rounded"
+    style={`--dialog-backdrop:${isDark ? "rgba(0, 0, 0, 0.9)" : "rgba(255, 255, 255, 0.9)"};background:var(--vesper-panel)`}
+    aria-labelledby="help-title"
+    in:scale={{ start: 0.95, duration: 300, easing: quintOut }}
 >
-    <button class="fixed inset-0" on:click={close} aria-label="Close help modal"></button>
-
-    <div
-        class="border border-o3-teal p-6 shadow-2xl max-w-md w-full rounded relative z-10"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="help-title"
-        style="background:var(--vesper-panel)"
-        in:scale={{ start: 0.95, duration: 300, easing: quintOut }}
-    >
+    <div class="p-6">
         <div class="mb-6">
             <h2
                 id="help-title"
+                tabindex="-1"
+                data-safe-action
                 class="text-2xl font-headline font-bold mb-2"
                 style={`color:${isDark ? "var(--o3-color-palette-white)" : "var(--o3-color-palette-black-90)"}`}
             >
@@ -314,10 +335,10 @@ $: isDark = $themeMode === "dark";
             <button class="btn-vesper-text" on:click={close}> Close </button>
         </div>
     </div>
-</div>
+</dialog>
 
 <style>
-:global(body) {
-    overflow: hidden;
+dialog::backdrop {
+    background: var(--dialog-backdrop);
 }
 </style>

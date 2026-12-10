@@ -1,24 +1,36 @@
 <script lang="ts">
-import { onMount, onDestroy } from "svelte";
-import { fade, scale } from "svelte/transition";
+import { onMount } from "svelte";
+import { scale } from "svelte/transition";
 import { quintOut } from "svelte/easing";
 import Dexie from "dexie";
 import { showSettings, themeMode, userSettings, showHelp } from "../stores";
 import { importOPML, exportOPML } from "../opml";
 import { importBackup, exportBackup } from "../backup";
 import { addNewFeed } from "../rss";
+import { openDialog, onDialogClosed } from "../dialog";
 
-let prevOverflow = "";
-onMount(() => {
-    prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-});
-onDestroy(() => {
-    document.body.style.overflow = prevOverflow;
-});
+let dialogEl: HTMLDialogElement | null = null;
+
+onMount(() => openDialog(dialogEl, "[data-safe-action]"));
 
 function close() {
+    dialogEl?.close();
+}
+
+function handleClose() {
+    onDialogClosed();
     $showSettings = false;
+}
+
+function handleBackdropClick(e: MouseEvent) {
+    if (e.target === dialogEl) close();
+}
+
+function handleKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape" && dialogEl?.open) {
+        e.preventDefault();
+        close();
+    }
 }
 
 let isDark: boolean;
@@ -115,23 +127,23 @@ async function handleBackupSelect(e: Event) {
 }
 </script>
 
-<div
-    class="fixed inset-0 z-50 flex items-center justify-center"
-    style={`background:${isDark ? "var(--o3-color-palette-black-90)" : "var(--o3-color-palette-paper)"}`}
-    transition:fade={{ duration: 200 }}
+<dialog
+    bind:this={dialogEl}
+    on:close={handleClose}
+    on:click={handleBackdropClick}
+    on:keydown={handleKeydown}
+    {...{ closedby: "any" }}
+    class="m-auto w-full max-w-md p-0 border border-o3-teal shadow-2xl rounded"
+    style={`--dialog-backdrop:${isDark ? "var(--o3-color-palette-black-90)" : "var(--o3-color-palette-paper)"};background:var(--vesper-panel)`}
+    aria-labelledby="settings-title"
+    in:scale={{ start: 0.95, duration: 300, easing: quintOut }}
 >
-    <button class="fixed inset-0 cursor-default" on:click={close} aria-label="Close settings modal"
-    ></button>
-
-    <div
-        class="border border-o3-teal p-6 shadow-2xl max-w-md w-full rounded relative z-10"
-        role="dialog"
-        aria-modal="true"
-        style="background:var(--vesper-panel)"
-        in:scale={{ start: 0.95, duration: 300, easing: quintOut }}
-    >
+    <div class="p-6">
         <div class="mb-6">
             <h2
+                id="settings-title"
+                tabindex="-1"
+                data-safe-action
                 class="text-2xl font-headline font-bold mb-2"
                 style={`color:${isDark ? "var(--o3-color-palette-white)" : "var(--o3-color-palette-black-90)"}`}
             >
@@ -344,4 +356,10 @@ async function handleBackupSelect(e: Event) {
             <button class="btn-vesper-text" on:click={close}> Close </button>
         </div>
     </div>
-</div>
+</dialog>
+
+<style>
+dialog::backdrop {
+    background: var(--dialog-backdrop);
+}
+</style>
