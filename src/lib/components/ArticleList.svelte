@@ -37,6 +37,21 @@ let showActionMenu = false;
 let isDark = true;
 const MAX_ANIMATED_LIST_ITEMS = 16;
 
+// TODO(integrator): drop these casts after Track A adds the gap fields to Feed in db.ts.
+type GapFields = {
+    gapFrom?: string;
+    gapTo?: string;
+    gapDetectedAt?: number;
+    gapDismissedAt?: number;
+    lastWindowSize?: number;
+};
+
+let pageCount = 1;
+let articlesTotalStore: Observable<number | undefined> | undefined;
+let searchPreSliceTotal: number | undefined;
+let lastCriteriaKey = "";
+let gapFeeds: Feed[] = [];
+
 $: isDark = $themeMode === "dark";
 
 // We need reactive queries for feeds and articles
@@ -47,9 +62,20 @@ let feedTitleMap: Record<number, string> = {};
 import { ARTICLE_CONFIG } from "../config";
 
 $: {
+    const criteriaKey = `${$selectedFeedId}|${filterStatus}|${$searchQuery}`;
+    if (criteriaKey !== lastCriteriaKey) {
+        lastCriteriaKey = criteriaKey;
+        pageCount = 1;
+        searchPreSliceTotal = undefined;
+    }
+}
+
+$: {
     const fid = $selectedFeedId;
     const status = filterStatus;
     const query = $searchQuery;
+    const pages = pageCount;
+    const limitCount = ARTICLE_CONFIG.MAX_RESULTS * pages;
 
     articlesStore = liveQuery(async () => {
         // 1. Search takes precedence if active
@@ -67,12 +93,13 @@ $: {
                     (await db.articles
                         .where("words")
                         .startsWith(firstToken)
-                        .limit(ARTICLE_CONFIG.MAX_RESULTS * 2) // allow some headroom before secondary filtering
+                        .limit(ARTICLE_CONFIG.MAX_RESULTS * 2 * pages) // allow some headroom before secondary filtering
                         .primaryKeys()) as number[]
                 )
             );
 
             if (candidateIds.length === 0) {
+                searchPreSliceTotal = 0;
                 return [];
             }
 
@@ -104,7 +131,8 @@ $: {
                 results = results.filter((a) => a.read === 0);
             }
 
-            return results.slice(0, ARTICLE_CONFIG.MAX_RESULTS);
+            searchPreSliceTotal = results.length;
+            return results.slice(0, limitCount);
         }
 
         if (fid === "all") {
@@ -113,11 +141,11 @@ $: {
                     .where("[read+isoDate]")
                     .between([0, Dexie.minKey], [0, Dexie.maxKey])
                     .reverse()
-                    .limit(ARTICLE_CONFIG.MAX_RESULTS)
+                    .limit(limitCount)
                     .toArray();
             }
 
-            return db.articles.orderBy("isoDate").reverse().limit(ARTICLE_CONFIG.MAX_RESULTS).toArray();
+            return db.articles.orderBy("isoDate").reverse().limit(limitCount).toArray();
         }
 
         if (fid === "starred") {
@@ -126,7 +154,7 @@ $: {
                     .where("[starred+read+isoDate]")
                     .between([1, 0, Dexie.minKey], [1, 0, Dexie.maxKey])
                     .reverse()
-                    .limit(ARTICLE_CONFIG.MAX_RESULTS)
+                    .limit(limitCount)
                     .toArray();
             }
 
@@ -134,7 +162,7 @@ $: {
                 .where("[starred+isoDate]")
                 .between([1, Dexie.minKey], [1, Dexie.maxKey])
                 .reverse()
-                .limit(ARTICLE_CONFIG.MAX_RESULTS)
+                .limit(limitCount)
                 .toArray();
         }
 
@@ -144,7 +172,7 @@ $: {
                     .where("[feedId+read+isoDate]")
                     .between([fid, 0, Dexie.minKey], [fid, 0, Dexie.maxKey])
                     .reverse()
-                    .limit(ARTICLE_CONFIG.MAX_RESULTS)
+                    .limit(limitCount)
                     .toArray();
             }
 
@@ -152,11 +180,64 @@ $: {
                 .where("[feedId+isoDate]")
                 .between([fid, Dexie.minKey], [fid, Dexie.maxKey])
                 .reverse()
-                .limit(ARTICLE_CONFIG.MAX_RESULTS)
+                .limit(limitCount)
                 .toArray();
         }
 
         return [];
+    });
+}
+
+$: {
+    const fid = $selectedFeedId;
+    const status = filterStatus;
+    const query = $searchQuery;
+
+    articlesTotalStore = liveQuery(async () => {
+        if (tokenize(query).length > 0) {
+            return undefined;
+        }
+
+        if (fid === "all") {
+            if (status === "unread") {
+                return db.articles
+                    .where("[read+isoDate]")
+                    .between([0, Dexie.minKey], [0, Dexie.maxKey])
+                    .count();
+            }
+
+            return db.articles.count();
+        }
+
+        if (fid === "starred") {
+            if (status === "unread") {
+                return db.articles
+                    .where("[starred+read+isoDate]")
+                    .between([1, 0, Dexie.minKey], [1, 0, Dexie.maxKey])
+                    .count();
+            }
+
+            return db.articles
+                .where("[starred+isoDate]")
+                .between([1, Dexie.minKey], [1, Dexie.maxKey])
+                .count();
+        }
+
+        if (typeof fid === "number") {
+            if (status === "unread") {
+                return db.articles
+                    .where("[feedId+read+isoDate]")
+                    .between([fid, 0, Dexie.minKey], [fid, 0, Dexie.maxKey])
+                    .count();
+            }
+
+            return db.articles
+                .where("[feedId+isoDate]")
+                .between([fid, Dexie.minKey], [fid, Dexie.maxKey])
+                .count();
+        }
+
+        return undefined;
     });
 }
 
@@ -243,6 +324,50 @@ function isProxyError(error: string | undefined): boolean {
     );
 }
 
+function hasActiveGap(feed: Feed | undefined): boolean {
+    if (!feed) return false;
+    const gap = feed as Feed & GapFields;
+    return Boolean(gap.gapDetectedAt && gap.gapDismissedAt !== gap.gapDetectedAt);
+}
+
+function gapDateLabel(iso: string | undefined): string | undefined {
+    if (!iso) return undefined;
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? undefined : date.toLocaleDateString();
+}
+
+function gapBannerText(feed: Feed): string {
+    const gap = feed as Feed & GapFields;
+    const from = gapDateLabel(gap.gapFrom);
+    const to = gapDateLabel(gap.gapTo);
+    const between = from && to ? ` between ${from} and ${to}` : "";
+    const windowPart = gap.lastWindowSize
+        ? ` — it only carries its latest ${gap.lastWindowSize} articles.`
+        : " — it only carries its latest articles.";
+    return `You may have missed articles from this source${between}${windowPart}`;
+}
+
+async function dismissGap(feed: Feed | undefined) {
+    if (!feed || feed.id === undefined) return;
+    const gap = feed as Feed & GapFields;
+    if (!gap.gapDetectedAt) return;
+    await db.feeds.update(
+        feed.id,
+        { gapDismissedAt: gap.gapDetectedAt } as unknown as Partial<Feed>
+    );
+}
+
+async function dismissAllGaps() {
+    await Promise.all(gapFeeds.map((feed) => dismissGap(feed)));
+}
+
+function reviewFirstGapFeed() {
+    const first = gapFeeds[0];
+    if (first?.id !== undefined) {
+        $selectedFeedId = first.id;
+    }
+}
+
 // Helper for date
 const formatDate = (iso: string) => {
     try {
@@ -267,6 +392,14 @@ $: {
 $: hasSelection = selectedVisibleCount > 0;
 $: totalVisible = visibleIds.size;
 $: allVisibleSelected = totalVisible > 0 && selectedVisibleCount === totalVisible;
+
+$: gapFeeds = ($feedsStore || []).filter((feed) => hasActiveGap(feed));
+
+$: isSearchActive = tokenize($searchQuery).length > 0;
+$: totalArticlesForDisplay = isSearchActive ? searchPreSliceTotal : $articlesTotalStore;
+$: hasMoreArticles =
+    totalArticlesForDisplay !== undefined &&
+    ($articlesStore?.length ?? 0) < totalArticlesForDisplay;
 
 function selectArticle(id: number | undefined) {
     if (id !== undefined) {
@@ -591,6 +724,65 @@ function handleWindowClick(event: MouseEvent) {
         </div>
     {/if}
 
+    {#if typeof $selectedFeedId === "number" && currentFeed && hasActiveGap(currentFeed)}
+        <div
+            class="bg-o3-teal text-o3-black-90 px-4 py-3 flex flex-col gap-2 shrink-0 border-b"
+            class:border-o3-black-80={isDark}
+            class:border-o3-black-30={!isDark}
+            role="status"
+            aria-live="polite"
+        >
+            <div class="flex items-start gap-2">
+                <span class="text-xl font-bold">!</span>
+                <div class="flex-1 min-w-0">
+                    <h3 class="font-bold text-sm uppercase tracking-wider">Feed gap</h3>
+                    <p class="text-sm opacity-90 break-words">{gapBannerText(currentFeed)}</p>
+                </div>
+            </div>
+            <div class="flex gap-2 pl-6 flex-wrap">
+                <button
+                    class="px-3 py-1 bg-white text-o3-black-90 text-xs font-bold uppercase tracking-wider hover:bg-o3-white"
+                    on:click={() => dismissGap(currentFeed)}
+                >
+                    Dismiss
+                </button>
+            </div>
+        </div>
+    {:else if $selectedFeedId === "all" && gapFeeds.length > 0}
+        <div
+            class="bg-o3-teal text-o3-black-90 px-4 py-3 flex flex-col gap-2 shrink-0 border-b"
+            class:border-o3-black-80={isDark}
+            class:border-o3-black-30={!isDark}
+            role="status"
+            aria-live="polite"
+        >
+            <div class="flex items-start gap-2">
+                <span class="text-xl font-bold">!</span>
+                <div class="flex-1 min-w-0">
+                    <h3 class="font-bold text-sm uppercase tracking-wider">Feed gaps</h3>
+                    <p class="text-sm opacity-90 break-words">
+                        {gapFeeds.length} feed(s) may have gaps — articles published while you were
+                        away may not be available.
+                    </p>
+                </div>
+            </div>
+            <div class="flex gap-2 pl-6 flex-wrap">
+                <button
+                    class="px-3 py-1 bg-o3-black-90 text-white text-xs font-bold uppercase tracking-wider hover:bg-o3-black-80"
+                    on:click={reviewFirstGapFeed}
+                >
+                    Review
+                </button>
+                <button
+                    class="px-3 py-1 bg-white text-o3-black-90 text-xs font-bold uppercase tracking-wider hover:bg-o3-white"
+                    on:click={dismissAllGaps}
+                >
+                    Dismiss all
+                </button>
+            </div>
+        </div>
+    {/if}
+
     <!-- Toolbar -->
     <div
         class="px-4 py-3 relative z-10 shrink-0"
@@ -695,7 +887,7 @@ function handleWindowClick(event: MouseEvent) {
                                         await markAllRead();
                                     }}
                                 >
-                                    Mark visible as read
+                                    Mark visible as read ({totalVisible})
                                 </button>
                                 <button
                                     class="block w-full text-left px-4 py-2.5 text-sm transition"
@@ -912,6 +1104,34 @@ function handleWindowClick(event: MouseEvent) {
             <div class="p-8 text-center text-o3-black-40">Loading...</div>
         {/if}
     </div>
+
+    {#if $articlesStore}
+        <div
+            class="px-4 py-3 shrink-0 flex items-center justify-between gap-3"
+            style={`border-top: 1px solid ${isDark ? "var(--o3-color-palette-black-80)" : "var(--o3-color-palette-black-20)"}`}
+        >
+            <span
+                class="text-xs uppercase tracking-widest font-bold"
+                class:text-o3-black-50={isDark}
+                class:text-o3-black-60={!isDark}
+            >
+                {#if totalArticlesForDisplay !== undefined}
+                    Showing {$articlesStore.length} of {totalArticlesForDisplay}
+                {:else}
+                    Showing {$articlesStore.length}
+                {/if}
+            </span>
+            {#if hasMoreArticles}
+                <button
+                    class="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors rounded border border-o3-teal text-o3-teal focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-o3-teal hover:bg-o3-teal/10"
+                    style={isDark ? "border-opacity: 0.5" : "border-opacity: 0.4"}
+                    on:click={() => (pageCount += 1)}
+                >
+                    Load more
+                </button>
+            {/if}
+        </div>
+    {/if}
 </div>
 
 <style>
