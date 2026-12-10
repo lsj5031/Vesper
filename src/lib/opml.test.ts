@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { db } from './db';
-import { importOPML, exportOPML } from './opml';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { db, type Feed, type Folder } from './db';
+import { importOPML, exportOPML, generateOPML } from './opml';
+import {
+	feeds as awkwardFeeds,
+	folders as awkwardFolders,
+} from './fixtures/opml-export-fixture';
 
 describe('opml - import/export (requires IndexedDB)', () => {
 	beforeEach(async () => {
@@ -252,6 +257,89 @@ describe('opml - import/export (requires IndexedDB)', () => {
 			await exportOPML();
 
 			expect(linkMock.download).toBe('vesper-subs.opml');
+		});
+	});
+
+	describe('generateOPML with awkward data', () => {
+		const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
+
+		function buildXml(): { xml: string; feeds: Feed[] } {
+			const feeds = [
+				{ ...awkwardFeeds[0], folderId: 1 },
+				{ ...awkwardFeeds[1], folderId: 2 },
+				{ ...awkwardFeeds[2] },
+				{ ...awkwardFeeds[3] },
+				{ ...awkwardFeeds[4], folderId: 1 },
+			] as unknown as Feed[];
+			const folders = [
+				{ ...awkwardFolders[0], id: 1 },
+				{ ...awkwardFolders[1], id: 2 },
+			] as Folder[];
+			return { xml: generateOPML(feeds, folders), feeds };
+		}
+
+		it('writes every feed, including one whose folder no longer exists', () => {
+			const { xml, feeds } = buildXml();
+
+			expect(xml.match(/xmlUrl=/g)).toHaveLength(feeds.length);
+			expect(xml).toContain('https://orphan.example/rss');
+			expect(xml).toContain('https://no-articles.example/rss');
+		});
+
+		it('produces valid OPML 2.0 and strips illegal control characters', () => {
+			const { xml } = buildXml();
+
+			expect(XMLValidator.validate(xml)).toBe(true);
+			// eslint-disable-next-line no-control-regex
+			expect(xml).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/);
+
+			const parsed = parser.parse(xml);
+			expect(parsed.opml['@_version']).toBe('2.0');
+			expect(parsed.opml.head.title).toBe('Vesper Subscriptions');
+		});
+
+		it('escapes an ampersand and an apostrophe and keeps them after parsing', () => {
+			const { xml } = buildXml();
+			expect(xml).toContain('&amp;');
+			expect(xml).toContain('&apos;');
+
+			const parsed = parser.parse(xml);
+			const feed = parsed.opml.body.outline[0].outline[0];
+			expect(feed).toMatchObject({
+				'@_text': "Bimuyu's Blog & Notes",
+				'@_title': "Bimuyu's Blog & Notes",
+				'@_xmlUrl': 'https://example.com/feed?a=1&b=2',
+				'@_htmlUrl': 'https://example.com/?x=1&y=2',
+			});
+		});
+
+		it('reads a website stored as an object instead of dropping the feed', () => {
+			const { xml } = buildXml();
+			const parsed = parser.parse(xml);
+			const [secondGroup] = ([] as Record<string, string>[]).concat(
+				parsed.opml.body.outline[1].outline
+			);
+
+			expect(secondGroup).toMatchObject({
+				'@_text': 'Quaily',
+				'@_xmlUrl': 'https://quaily.example/feed/atom',
+				'@_htmlUrl': 'https://quaily.example',
+			});
+		});
+
+		it('cleans the control character out of a title', () => {
+			const { xml } = buildXml();
+
+			expect(xml).not.toContain('Control\u0001');
+			expect(xml).toContain('text="ControlChar"');
+		});
+
+		it('keeps folder names escaped', () => {
+			const { xml } = buildXml();
+			const parsed = parser.parse(xml);
+
+			expect(parsed.opml.body.outline[0]['@_text']).toBe('Tech & "Science"');
+			expect(parsed.opml.body.outline[1]['@_text']).toBe('Nested <Group>');
 		});
 	});
 

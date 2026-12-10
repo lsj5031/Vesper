@@ -647,6 +647,16 @@ export async function syncFeed(
     }
 }
 
+function feedWebsiteLink(link: unknown, fallback: string): string {
+    const candidate = Array.isArray(link) ? link[0] : link;
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+    if (candidate && typeof candidate === "object") {
+        const href = (candidate as { href?: unknown }).href;
+        if (typeof href === "string" && href.trim()) return href.trim();
+    }
+    return fallback;
+}
+
 export async function addNewFeed(url: string, folderId?: number) {
     const normalizedUrl = normalizeFeedUrl(url);
     const existingFeed = await db.feeds.where("url").equals(normalizedUrl).first();
@@ -659,7 +669,7 @@ export async function addNewFeed(url: string, folderId?: number) {
     const feedId = await db.feeds.add({
         url: normalizedUrl,
         title: data.title || new URL(url).hostname,
-        website: data.link || url,
+        website: feedWebsiteLink(data.link, url),
         folderId,
         lastFetched: 0,
     });
