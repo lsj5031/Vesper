@@ -67,6 +67,12 @@ body[data-theme='vesper-light'] {
   a:focus {
       color: var(--o3-color-use-case-link-text-focus);
   }
+
+  /* Visible focus for every interactive element, keyboard only. */
+  :focus-visible {
+      outline: 2px solid var(--o3-color-palette-teal);
+      outline-offset: 2px;
+  }
   
   /* Selection Color (FT Teal) */
   ::selection { 
