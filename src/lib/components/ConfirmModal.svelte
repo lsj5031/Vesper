@@ -44,6 +44,8 @@ function handleKeydown(e: KeyboardEvent) {
 }
 </script>
 
+<!-- A dialog receives its own Escape and backdrop clicks; these handlers are intended. -->
+<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
 <dialog
     bind:this={dialogEl}
     on:close={handleClose}
