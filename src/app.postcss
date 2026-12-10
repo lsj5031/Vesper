@@ -464,3 +464,11 @@ h6:focus-visible {
     outline: none;
     box-shadow: none;
 }
+/* Sidebar header actions share one height; the gear glyph gets breathing room. */
+.sidebar-action-btn.o3-button {
+    height: 32px;
+}
+.sidebar-gear-btn.o3-button {
+    width: 32px;
+    flex-shrink: 0;
+}

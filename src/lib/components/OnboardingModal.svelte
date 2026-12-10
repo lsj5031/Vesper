@@ -232,7 +232,7 @@
                 <!-- Add Feed -->
                 <div class="space-y-3">
                     <h3 class="text-sm font-bold uppercase tracking-wider" style="color:var(--o3-color-palette-teal)">Paste a feed URL</h3>
-                    <form class="flex gap-2" on:submit|preventDefault={handleAddFeed}>
+                    <form class="flex gap-3" on:submit|preventDefault={handleAddFeed}>
                         <label for="onboarding-feed-url" class="sr-only">Feed URL</label>
                         <input
                             id="onboarding-feed-url"

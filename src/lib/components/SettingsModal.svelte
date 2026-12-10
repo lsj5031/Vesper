@@ -289,7 +289,7 @@ async function handleBackupSelect(e: Event) {
             <!-- Add Feed -->
             <div class="space-y-2">
                 <h3 class="text-sm font-bold uppercase tracking-wider text-o3-teal">Add Feed</h3>
-                <form class="flex gap-2" on:submit|preventDefault={handleAddFeed}>
+                <form class="flex gap-3" on:submit|preventDefault={handleAddFeed}>
                     <label for="settings-feed-url" class="sr-only">Feed URL</label>
                     <input
                         id="settings-feed-url"
@@ -315,7 +315,7 @@ async function handleBackupSelect(e: Event) {
                 <h3 class="text-sm font-bold uppercase tracking-wider text-o3-teal">
                     OPML Import/Export
                 </h3>
-                <div class="flex gap-2">
+                <div class="flex gap-3">
                     <button
                         class="btn-vesper-secondary btn-vesper-small flex-1"
                         on:click={() => document.getElementById("opmlInput")?.click()}
@@ -341,7 +341,7 @@ async function handleBackupSelect(e: Event) {
             <!-- Backup -->
             <div class="space-y-2">
                 <h3 class="text-sm font-bold uppercase tracking-wider text-o3-teal">Full Backup</h3>
-                <div class="flex gap-2">
+                <div class="flex gap-3">
                     <button
                         class="btn-vesper-secondary btn-vesper-small flex-1"
                         on:click={() => document.getElementById("backupInput")?.click()}

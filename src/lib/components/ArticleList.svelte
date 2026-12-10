@@ -566,7 +566,7 @@ function handleWindowClick(event: MouseEvent) {
                     <p class="text-sm opacity-90 break-words">{currentFeed.error}</p>
                 </div>
             </div>
-            <div class="flex gap-2 pl-6 flex-wrap">
+            <div class="flex gap-3 pl-6 flex-wrap">
                 {#if isProxyError(currentFeed.error) && !$userSettings.useDirectFetch}
                     <button
                         class="px-3 py-1 bg-o3-teal text-white text-xs font-bold uppercase tracking-wider hover:bg-o3-teal/80"
@@ -642,7 +642,7 @@ function handleWindowClick(event: MouseEvent) {
                 </div>
 
                 <!-- Batch Mode Toggle & Actions Menu -->
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-3">
                     <button
                         class="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-all rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-o3-teal"
                         class:bg-o3-teal={selectionMode}
@@ -760,7 +760,7 @@ function handleWindowClick(event: MouseEvent) {
                 </div>
 
                 <!-- Action Buttons -->
-                <div class="flex items-center gap-2 flex-wrap">
+                <div class="flex items-center gap-3 flex-wrap">
                     <!-- Select All Toggle -->
                     <button
                         class="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-o3-teal"

@@ -196,10 +196,10 @@ onDestroy(() => clearInterval(refreshTimer));
 
         <div class="divider-h border-o3-black-80 my-2"></div>
 
-        <div class="flex gap-1">
+        <div class="flex gap-3">
             {#if $refreshProgress}
                 <button
-                    class="flex-1 o3-button o3-button--small relative overflow-hidden !bg-o3-black-80 !text-o3-paper !border-none cursor-default"
+                    class="sidebar-action-btn flex-1 o3-button o3-button--small relative overflow-hidden !bg-o3-black-80 !text-o3-paper !border-none cursor-default"
                     disabled
                 >
                     <div
@@ -213,7 +213,7 @@ onDestroy(() => clearInterval(refreshTimer));
                 </button>
             {:else}
                 <button
-                    class="flex-1 o3-button o3-button--secondary o3-button--small o3-button-icon o3-button-icon--refresh"
+                    class="sidebar-action-btn flex-1 o3-button o3-button--secondary o3-button--small o3-button-icon o3-button-icon--refresh"
                     data-o3-theme={$themeMode === "dark" ? "inverse" : "standard"}
                     on:click={handleRefreshAll}
                 >
@@ -221,7 +221,7 @@ onDestroy(() => clearInterval(refreshTimer));
                 </button>
             {/if}
             <button
-                class="o3-button o3-button--secondary o3-button--small {isManaging
+                class="sidebar-action-btn o3-button o3-button--secondary o3-button--small {isManaging
                     ? 'o3-button--primary'
                     : ''}"
                 data-o3-theme={$themeMode === "dark" ? "inverse" : "standard"}
@@ -231,7 +231,7 @@ onDestroy(() => clearInterval(refreshTimer));
                 {isManaging ? "Done" : "Manage"}
             </button>
             <button
-                class="o3-button o3-button--secondary o3-button--small o3-button-icon o3-button-icon--settings o3-button-icon--icon-only"
+                class="sidebar-action-btn sidebar-gear-btn o3-button o3-button--secondary o3-button--small o3-button-icon o3-button-icon--settings o3-button-icon--icon-only"
                 data-o3-theme={$themeMode === "dark" ? "inverse" : "standard"}
                 on:click={() => ($showSettings = true)}
                 title="Settings"
