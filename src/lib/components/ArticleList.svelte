@@ -28,6 +28,17 @@ import { logger } from "../logger";
 import { showConfirm } from "../confirm";
 import { motionDuration, prefersReducedMotion, scrollBehavior } from "../motion";
 
+// TODO(integrator): drop shim once R1 adds Article.recovered/recoveredFrom to db.ts
+type RecoveredFields = { recovered?: boolean; recoveredFrom?: string };
+
+function isRecovered(article: Article): boolean {
+    return (article as Article & RecoveredFields).recovered === true;
+}
+
+function recoveredFrom(article: Article): string | undefined {
+    return (article as Article & RecoveredFields).recoveredFrom;
+}
+
 let filterStatus: "all" | "unread" = "all";
 let selectedIds = new Set<number>();
 let selectedVisibleCount = 0;
@@ -1061,11 +1072,21 @@ function handleWindowClick(event: MouseEvent) {
                         </div>
 
                         <div
-                            class="text-[10px] uppercase tracking-wider font-bold"
+                            class="flex items-center gap-2 text-[10px] uppercase tracking-wider font-bold"
                             class:text-o3-black-40={$themeMode === "dark"}
                             class:text-o3-black-70={$themeMode !== "dark"}
                         >
-                            {formatDate(article.isoDate)}
+                            <span>{formatDate(article.isoDate)}</span>
+                            {#if isRecovered(article)}
+                                <span
+                                    class="text-[10px] px-1.5 py-0.5 rounded-sm font-bold uppercase tracking-wider border border-o3-teal text-o3-teal"
+                                    title={recoveredFrom(article)
+                                        ? `Recovered from ${recoveredFrom(article)}`
+                                        : undefined}
+                                >
+                                    Recovered
+                                </span>
+                            {/if}
                         </div>
                     </button>
 
