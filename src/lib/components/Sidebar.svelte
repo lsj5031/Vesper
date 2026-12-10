@@ -158,13 +158,16 @@ onDestroy(() => clearInterval(refreshTimer));
         style={`border-bottom: 1px solid ${$themeMode === "dark" ? "var(--o3-color-palette-black-30)" : "var(--o3-color-palette-black-10)"}`}
     >
         <!-- Search -->
-        <div class="relative w-full">
-            <input
-                type="text"
-                bind:value={$searchQuery}
-                placeholder="Search articles..."
-                class={`input text-sm h-8 rounded-none placeholder-o3-black-50 focus:ring-1 focus:ring-o3-teal w-full pl-8 ${$searchQuery ? "pr-8" : "pr-3"} ${$themeMode === "dark" ? "bg-o3-black-80 border-none text-o3-paper" : "bg-o3-white border border-o3-black-20 text-o3-black-90"}`}
-            />
+        <search class="block w-full">
+            <form class="relative w-full" role="search" on:submit|preventDefault>
+                <label for="article-search" class="sr-only">Search articles</label>
+                <input
+                    id="article-search"
+                    type="text"
+                    bind:value={$searchQuery}
+                    placeholder="Search articles..."
+                    class={`input text-sm h-8 rounded-none placeholder-o3-black-50 focus:ring-1 focus:ring-o3-teal w-full pl-8 ${$searchQuery ? "pr-8" : "pr-3"} ${$themeMode === "dark" ? "bg-o3-black-80 border-none text-o3-paper" : "bg-o3-white border border-o3-black-20 text-o3-black-90"}`}
+                />
             <span
                 class="absolute left-2 top-1.5 w-4 h-4 bg-o3-black-50 opacity-80 pointer-events-none"
                 style="
@@ -187,8 +190,9 @@ onDestroy(() => clearInterval(refreshTimer));
                 >
                     ×
                 </button>
-            {/if}
-        </div>
+                {/if}
+            </form>
+        </search>
 
         <div class="divider-h border-o3-black-80 my-2"></div>
 
@@ -203,7 +207,7 @@ onDestroy(() => clearInterval(refreshTimer));
                         style="width: {($refreshProgress.completed / $refreshProgress.total) *
                             100}%"
                     ></div>
-                    <span class="relative z-10"
+                    <span class="relative z-10" role="status" aria-live="polite"
                         >Updating {$refreshProgress.completed}/{$refreshProgress.total}</span
                     >
                 </button>

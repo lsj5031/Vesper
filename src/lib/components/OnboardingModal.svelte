@@ -176,6 +176,8 @@
 
             {#if errorMessage}
                 <div
+                    id="onboarding-error"
+                    role="alert"
                     class="mb-4 rounded border border-o3-claret px-3 py-2"
                     style={`background:${isDark ? 'rgba(126, 15, 51, 0.12)' : 'rgba(126, 15, 51, 0.05)'}`}
                 >
@@ -212,6 +214,7 @@
                             Load starter pack ({STARTER_FEEDS.length} feeds)
                         {/if}
                     </button>
+                    <p class="sr-only" role="status" aria-live="polite">{starterProgress}</p>
                 </div>
 
                 <!-- Divider -->
@@ -227,23 +230,25 @@
                 <!-- Add Feed -->
                 <div class="space-y-3">
                     <h3 class="text-sm font-bold uppercase tracking-wider" style="color:var(--o3-color-palette-teal)">Paste a feed URL</h3>
-                    <div class="flex gap-2">
+                    <form class="flex gap-2" on:submit|preventDefault={handleAddFeed}>
+                        <label for="onboarding-feed-url" class="sr-only">Feed URL</label>
                         <input
+                            id="onboarding-feed-url"
                             type="text"
                             bind:value={newFeedUrl}
                             placeholder="https://example.com/rss"
                             class={`input text-sm h-10 rounded placeholder-o3-black-50 focus:ring-1 focus:ring-o3-teal flex-1 ${isDark ? 'bg-o3-black-80 border-none text-o3-paper' : 'bg-o3-white border border-o3-black-20 text-o3-black-90'}`}
-                            on:keydown={(e) => e.key === 'Enter' && handleAddFeed()}
+                            aria-describedby={errorMessage ? 'onboarding-error' : undefined}
                             disabled={busy}
                         />
                         <button
+                            type="submit"
                             class="btn-vesper-secondary"
-                            on:click={handleAddFeed}
                             disabled={!newFeedUrl.trim() || busy}
                         >
                             {isAdding && !isLoadingStarters ? 'Adding…' : 'Add'}
                         </button>
-                    </div>
+                    </form>
                 </div>
 
                 <!-- Divider -->
@@ -267,6 +272,9 @@
                         {isImporting ? 'Importing…' : 'Choose OPML File'}
                     </button>
                     <input type="file" id="onboarding-opml-input" class="hidden" on:change={handleFileSelect} accept=".opml,.xml" />
+                    <p class="sr-only" role="status" aria-live="polite">
+                        {isImporting ? 'Importing OPML file' : ''}
+                    </p>
                 </div>
             </div>
 

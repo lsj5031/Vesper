@@ -209,7 +209,11 @@ function scrollToTop() {
                                 </button>
                             {/if}
                         </div>
-                        <button on:click={() => toggleStar($articleStore)}>
+                        <button
+                            on:click={() => toggleStar($articleStore)}
+                            aria-label={$articleStore.starred ? "Unstar article" : "Star article"}
+                            aria-pressed={$articleStore.starred === 1}
+                        >
                             {#if $articleStore.starred}
                                 <span
                                     class="text-o3-claret text-2xl inline-block transition-transform active:scale-125"
@@ -292,6 +296,7 @@ function scrollToTop() {
             class="fixed bottom-8 right-8 bg-o3-teal text-o3-black-90 w-10 h-10 rounded-full shadow-lg flex items-center justify-center hover:bg-o3-white transition-colors z-50"
             on:click={scrollToTop}
             title="Scroll to Top"
+            aria-label="Scroll to top"
         >
             ↑
         </button>

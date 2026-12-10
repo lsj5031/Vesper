@@ -162,6 +162,8 @@ async function handleBackupSelect(e: Event) {
 
         {#if errorMessage}
             <div
+                id="settings-error"
+                role="alert"
                 class="mb-4 rounded border border-o3-claret px-3 py-2"
                 style={`background:${isDark ? "rgba(126, 15, 51, 0.12)" : "rgba(126, 15, 51, 0.05)"}`}
             >
@@ -177,6 +179,8 @@ async function handleBackupSelect(e: Event) {
 
         {#if isImporting}
             <div
+                role="status"
+                aria-live="polite"
                 class="mb-4 rounded border border-o3-teal px-4 py-3"
                 style={`background:${isDark ? "rgba(17, 153, 142, 0.12)" : "rgba(17, 153, 142, 0.05)"}`}
             >
@@ -262,6 +266,7 @@ async function handleBackupSelect(e: Event) {
                             type="checkbox"
                             bind:checked={$userSettings.useDirectFetch}
                             class="sr-only peer"
+                            aria-label="Direct Fetch Mode"
                         />
                         <div
                             class="w-11 h-6 bg-o3-black-20 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-o3-teal rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-o3-teal"
@@ -281,23 +286,25 @@ async function handleBackupSelect(e: Event) {
             <!-- Add Feed -->
             <div class="space-y-2">
                 <h3 class="text-sm font-bold uppercase tracking-wider text-o3-teal">Add Feed</h3>
-                <div class="flex gap-2">
+                <form class="flex gap-2" on:submit|preventDefault={handleAddFeed}>
+                    <label for="settings-feed-url" class="sr-only">Feed URL</label>
                     <input
+                        id="settings-feed-url"
                         type="text"
                         bind:value={newFeedUrl}
                         placeholder="Feed URL..."
                         class={`input text-sm h-9 rounded-none placeholder-o3-black-50 focus:ring-1 focus:ring-o3-teal flex-1 ${isDark ? "bg-o3-black-80 border-none text-o3-paper" : "bg-o3-white border border-o3-black-20 text-o3-black-90"}`}
-                        on:keydown={(e) => e.key === "Enter" && handleAddFeed()}
+                        aria-describedby={errorMessage ? "settings-error" : undefined}
                         disabled={isAddingFeed}
                     />
                     <button
+                        type="submit"
                         class="btn-vesper-secondary btn-vesper-small"
-                        on:click={handleAddFeed}
                         disabled={!newFeedUrl.trim() || isAddingFeed}
                     >
                         {isAddingFeed ? "Adding..." : "Add"}
                     </button>
-                </div>
+                </form>
             </div>
 
             <!-- OPML -->
