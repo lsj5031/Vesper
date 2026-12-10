@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildPagedUrls, waybackVariants, cdxQueryUrl, parseWarcPayload, extractArchiveTodayXml, isGapCovered } from './recovery';
+import { buildPagedUrls, waybackVariants, cdxQueryUrl, parseWarcPayload, extractArchiveTodayXml, isGapCovered, recoveryCooldownActive } from './recovery';
 
 describe('buildPagedUrls', () => {
     it('adds paged=2..5 preserving existing query', () => {
@@ -96,5 +96,24 @@ describe('isGapCovered', () => {
         expect(isGapCovered(undefined, '2026-01-02T00:00:00.000Z')).toBe(false);
         expect(isGapCovered('2026-01-01T00:00:00.000Z', undefined)).toBe(false);
         expect(isGapCovered(undefined, undefined)).toBe(false);
+    });
+});
+describe('recoveryCooldownActive', () => {
+    const detected = 1_000_000_000;
+    const hour = 60 * 60 * 1000;
+    it('no attempt yet -> not cooling down', () => {
+        expect(recoveryCooldownActive(undefined, detected, detected)).toBe(false);
+    });
+    it('attempt before this gap was detected -> not cooling down', () => {
+        expect(recoveryCooldownActive(detected - hour, detected, detected + hour)).toBe(false);
+    });
+    it('attempt 1h ago for current gap -> cooling down', () => {
+        expect(recoveryCooldownActive(detected, detected, detected + hour)).toBe(true);
+    });
+    it('attempt 25h ago -> cooldown expired, retry allowed', () => {
+        expect(recoveryCooldownActive(detected, detected, detected + 25 * hour)).toBe(false);
+    });
+    it('exactly at cooldown boundary -> expired', () => {
+        expect(recoveryCooldownActive(detected, detected, detected + 24 * hour)).toBe(false);
     });
 });

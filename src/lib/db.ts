@@ -15,12 +15,12 @@ export interface Feed {
     lastFetched?: number;
     favicon?: string;
     error?: string; // Last fetch error if any
-    gapFrom?: string; // ISO date of oldest item in window after a detected gap
-    gapTo?: string; // ISO date of newest stored item before the gap
+    gapNewerIso?: string; // ISO date of oldest item in the window that revealed the gap (missing items are older than this)
+    gapOlderIso?: string; // ISO date of newest stored item before the gap (missing items are newer than this)
     gapDetectedAt?: number; // When the gap was detected (epoch ms)
     gapDismissedAt?: number; // When this detection was dismissed; active iff !== gapDetectedAt
     lastWindowSize?: number; // Item count of the previous fetch window
-    gapRecoveryAttemptedAt?: number; // When gap recovery was last attempted (epoch ms)
+    gapLastRecoveryAttemptAt?: number; // When gap recovery was last attempted (epoch ms); re-attempt after cooldown
     gapRecoveredCount?: number; // Total articles recovered for detected gaps
 }
 

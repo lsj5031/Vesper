@@ -331,8 +331,8 @@ function gapDateLabel(iso: string | undefined): string | undefined {
 }
 
 function gapBannerText(feed: Feed): string {
-    const from = gapDateLabel(feed.gapFrom);
-    const to = gapDateLabel(feed.gapTo);
+    const from = gapDateLabel(feed.gapOlderIso);
+    const to = gapDateLabel(feed.gapNewerIso);
     const between = from && to ? ` between ${from} and ${to}` : "";
     const windowPart = feed.lastWindowSize
         ? ` — it only carries its latest ${feed.lastWindowSize} articles.`

@@ -16,12 +16,12 @@ type BackupFeed = {
     lastFetched?: unknown;
     favicon?: unknown;
     error?: unknown;
-    gapFrom?: unknown;
-    gapTo?: unknown;
+    gapNewerIso?: unknown;
+    gapOlderIso?: unknown;
     gapDetectedAt?: unknown;
     gapDismissedAt?: unknown;
     lastWindowSize?: unknown;
-    gapRecoveryAttemptedAt?: unknown;
+    gapLastRecoveryAttemptAt?: unknown;
     gapRecoveredCount?: unknown;
 };
 
@@ -81,13 +81,13 @@ function normalizeBackupFeed(feed: BackupFeed): Feed {
         lastFetched: typeof feed.lastFetched === "number" ? feed.lastFetched : undefined,
         favicon: typeof feed.favicon === "string" ? feed.favicon : undefined,
         error: typeof feed.error === "string" ? feed.error : undefined,
-        gapFrom: typeof feed.gapFrom === "string" ? feed.gapFrom : undefined,
-        gapTo: typeof feed.gapTo === "string" ? feed.gapTo : undefined,
+        gapNewerIso: typeof feed.gapNewerIso === "string" ? feed.gapNewerIso : undefined,
+        gapOlderIso: typeof feed.gapOlderIso === "string" ? feed.gapOlderIso : undefined,
         gapDetectedAt: typeof feed.gapDetectedAt === "number" ? feed.gapDetectedAt : undefined,
         gapDismissedAt: typeof feed.gapDismissedAt === "number" ? feed.gapDismissedAt : undefined,
         lastWindowSize: typeof feed.lastWindowSize === "number" ? feed.lastWindowSize : undefined,
-        gapRecoveryAttemptedAt:
-            typeof feed.gapRecoveryAttemptedAt === "number" ? feed.gapRecoveryAttemptedAt : undefined,
+        gapLastRecoveryAttemptAt:
+            typeof feed.gapLastRecoveryAttemptAt === "number" ? feed.gapLastRecoveryAttemptAt : undefined,
         gapRecoveredCount:
             typeof feed.gapRecoveredCount === "number" ? feed.gapRecoveredCount : undefined,
     };

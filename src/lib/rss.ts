@@ -4,7 +4,7 @@ import { tokenize } from "./search";
 import { refreshProgress } from "./stores";
 import { get } from "svelte/store";
 import { logger } from "./logger";
-import { buildPagedUrls, waybackVariants, cdxQueryUrl, parseWarcPayload, extractArchiveTodayXml, isGapCovered } from "./recovery";
+import { buildPagedUrls, waybackVariants, cdxQueryUrl, parseWarcPayload, extractArchiveTodayXml, isGapCovered, recoveryCooldownActive } from "./recovery";
 
 import { RSS_CONFIG, ARTICLE_CONFIG } from "./config";
 import { userSettings } from "./stores";
@@ -501,18 +501,15 @@ export async function syncFeed(
 
         const baselineCount = await db.articles.where("feedId").equals(feed.id!).count();
 
-        // Feeds are small, so sorting this feed's articles by isoDate (ascending)
-        // and taking the last is an acceptable way to find the newest stored date.
         let storedNewestIsoDate: string | undefined;
         if (baselineCount > 0) {
-            const feedArticles = await db.articles
-                .where("feedId")
-                .equals(feed.id!)
-                .sortBy("isoDate");
-            storedNewestIsoDate =
-                feedArticles.length > 0
-                    ? feedArticles[feedArticles.length - 1].isoDate || undefined
-                    : undefined;
+            // Newest stored date via the [feedId+isoDate] index (no full scan).
+            const newest = await db.articles
+                .where("[feedId+isoDate]")
+                .between([feed.id!, ""], [feed.id!, "9999"])
+                .reverse()
+                .first();
+            storedNewestIsoDate = newest?.isoDate || undefined;
         }
 
         const hasGap = detectFeedGap({
@@ -646,8 +643,8 @@ export async function syncFeed(
                 lastWindowSize: items.length,
                 ...(hasGap
                     ? {
-                          gapFrom: incomingMinRealIsoDate,
-                          gapTo: storedNewestIsoDate,
+                          gapNewerIso: incomingMinRealIsoDate,
+                          gapOlderIso: storedNewestIsoDate,
                           gapDetectedAt: syncCompletedAt,
                           gapDismissedAt: undefined,
                       }
@@ -796,7 +793,19 @@ function extractTimestamps(json: unknown): string[] {
     return out;
 }
 
-export async function recoverFeedGap(feed: Feed): Promise<{ attempted: boolean; recovered: number; sources: string[] }> {
+let recoveryChain: Promise<unknown> = Promise.resolve();
+
+/** Enqueue a recovery run: at most one cascade at a time across all feeds. */
+export function recoverFeedGap(feed: Feed): Promise<{ attempted: boolean; recovered: number; sources: string[] }> {
+    const run = recoveryChain.then(() => recoverFeedGapInternal(feed));
+    recoveryChain = run.then(
+        () => undefined,
+        () => undefined
+    );
+    return run;
+}
+
+async function recoverFeedGapInternal(feed: Feed): Promise<{ attempted: boolean; recovered: number; sources: string[] }> {
     let attempted = false;
     let total = 0;
     const sources: string[] = [];
@@ -806,21 +815,21 @@ export async function recoverFeedGap(feed: Feed): Promise<{ attempted: boolean; 
         const fresh: Feed = stored || feed;
         if (!fresh.gapDetectedAt) return { attempted: false, recovered: 0, sources: [] };
         if (fresh.gapDismissedAt !== undefined && fresh.gapDismissedAt === fresh.gapDetectedAt) return { attempted: false, recovered: 0, sources: [] };
-        if (fresh.gapRecoveryAttemptedAt !== undefined && fresh.gapRecoveryAttemptedAt >= fresh.gapDetectedAt) return { attempted: false, recovered: 0, sources: [] };
+        if (recoveryCooldownActive(fresh.gapLastRecoveryAttemptAt, fresh.gapDetectedAt)) return { attempted: false, recovered: 0, sources: [] };
         const attemptAt = Date.now();
-        await db.feeds.update(feed.id, { gapRecoveryAttemptedAt: attemptAt });
-        fresh.gapRecoveryAttemptedAt = attemptAt;
+        await db.feeds.update(feed.id, { gapLastRecoveryAttemptAt: attemptAt });
+        fresh.gapLastRecoveryAttemptAt = attemptAt;
         attempted = true;
         let oldest: string | undefined;
-        const covered = () => isGapCovered(oldest, fresh.gapFrom);
+        const covered = () => isGapCovered(oldest, fresh.gapOlderIso);
         const ingest = async (items: ParsedFeedItem[], source: string): Promise<IngestResult> => {
             if (!items || items.length === 0 || total >= RECOVERY_ITEM_CAP) return { count: 0, hadOverlap: false };
             const res = await ingestRecoveredInternal(fresh, items, source, RECOVERY_ITEM_CAP - total);
             if (res.count > 0) { total += res.count; if (!sources.includes(source)) sources.push(source); if (res.oldestRealIso && (!oldest || res.oldestRealIso < oldest)) oldest = res.oldestRealIso; }
             return res;
         };
-        const fromIso = fresh.gapTo || fresh.gapFrom || new Date(0).toISOString();
-        const toIso = fresh.gapFrom || new Date().toISOString();
+        const fromIso = fresh.gapOlderIso || fresh.gapNewerIso || new Date(0).toISOString();
+        const toIso = fresh.gapNewerIso || new Date().toISOString();
 
         // WP-PAGED
         try {

@@ -76,6 +76,19 @@ export function extractArchiveTodayXml(html: string): string {
     return trimmed.includes('<') ? trimmed : '';
 }
 
-export function isGapCovered(oldestRecoveredIso: string | undefined, gapFrom: string | undefined): boolean {
-    return !!oldestRecoveredIso && !!gapFrom && oldestRecoveredIso <= gapFrom;
+export function isGapCovered(oldestRecoveredIso: string | undefined, gapOlderIso: string | undefined): boolean {
+    return !!oldestRecoveredIso && !!gapOlderIso && oldestRecoveredIso <= gapOlderIso;
+}
+
+export const RECOVERY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+/** True while a recovery attempt for the current gap is too recent to retry. */
+export function recoveryCooldownActive(
+    lastAttemptAt: number | undefined,
+    gapDetectedAt: number | undefined,
+    now: number = Date.now()
+): boolean {
+    if (lastAttemptAt === undefined) return false;
+    if (gapDetectedAt !== undefined && lastAttemptAt < gapDetectedAt) return false;
+    return now - lastAttemptAt < RECOVERY_COOLDOWN_MS;
 }

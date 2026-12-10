@@ -76,6 +76,36 @@ function isAllowedRawProxyHost(urlString: string): boolean {
     );
 }
 
+async function fetchWithValidatedRedirects(
+    startUrl: string,
+    validate: (url: string) => boolean,
+    timeoutMs: number,
+    extraHeaders: Record<string, string> = {}
+): Promise<Response> {
+    let current = startUrl;
+    for (let hop = 0; hop <= 5; hop++) {
+        const res = await fetch(current, {
+            method: 'GET',
+            headers: {
+                'User-Agent':
+                    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
+                ...extraHeaders
+            },
+            redirect: 'manual',
+            signal: AbortSignal.timeout(timeoutMs)
+        });
+        if (![301, 302, 303, 307, 308].includes(res.status)) return res;
+        const location = res.headers.get('location');
+        if (!location) return res;
+        const next = new URL(location, current).toString();
+        if (!validate(next)) {
+            throw httpError(403, `Blocked redirect to disallowed URL: ${next}`);
+        }
+        current = next;
+    }
+    throw httpError(502, 'Too many redirects');
+}
+
 function rawContentType(upstreamContentType: string | null): string {
     if (!upstreamContentType) return 'text/plain; charset=utf-8';
     const mime = upstreamContentType.split(';')[0].trim().toLowerCase();
@@ -354,17 +384,13 @@ export const GET: RequestHandler = async ({ url, getClientAddress, request }) =>
 
         let upstream: Response;
         try {
-            upstream = await fetch(feedUrl, {
-                method: 'GET',
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
-                },
-                // redirect: 'follow' is the fetch default and is intentionally kept.
-                signal: AbortSignal.timeout(RAW_PROXY_TIMEOUT_MS)
-            });
+            upstream = await fetchWithValidatedRedirects(feedUrl, (u) => isSafeUrl(u) && isAllowedRawProxyHost(u), RAW_PROXY_TIMEOUT_MS);
         } catch (err: unknown) {
             const name = err instanceof Error ? err.name : undefined;
             logger.error(`[fetch-feed raw] Failed to fetch ${feedUrl}`, err, 'fetch-feed');
+            if (isHttpError(err)) {
+                return rawTextResponse(err.body?.message ?? 'Request failed', err.status);
+            }
             if (name === 'AbortError' || name === 'TimeoutError') {
                 return rawTextResponse(`Feed request timeout after ${RAW_PROXY_TIMEOUT_MS / 1000} seconds`, 504);
             }
@@ -396,13 +422,9 @@ export const GET: RequestHandler = async ({ url, getClientAddress, request }) =>
     }
 
     try {
-        const response = await fetch(feedUrl, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
-                'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.9',
-                ...(refresh ? { 'Cache-Control': 'no-cache' } : {})
-            },
-            signal: AbortSignal.timeout(RSS_CONFIG.FETCH_TIMEOUT_MS)
+        const response = await fetchWithValidatedRedirects(feedUrl, (u) => isSafeUrl(u), RSS_CONFIG.FETCH_TIMEOUT_MS, {
+            Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.9',
+            ...(refresh ? { 'Cache-Control': 'no-cache' } : {})
         });
 
         if (!response.ok) {
