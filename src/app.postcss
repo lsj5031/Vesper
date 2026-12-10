@@ -67,6 +67,13 @@ body[data-theme='vesper-light'] {
   a:focus {
       color: var(--o3-color-use-case-link-text-focus);
   }
+
+  /* Visible focus for every interactive element, keyboard only. */
+  :focus-visible:not(h1, h2, h3, h4, h5, h6) {
+      outline: 2px solid var(--o3-color-palette-teal);
+      outline-offset: 2px;
+  }
+
   
   /* Selection Color (FT Teal) */
   ::selection { 
@@ -445,4 +452,23 @@ body[data-theme='vesper-light'] {
   --_o3-button-primary-inverse-hover-color: var(--o3-color-palette-black-90);
   --_o3-button-primary-inverse-focus-color: var(--o3-color-palette-black-90);
   --_o3-button-primary-inverse-active-color: var(--o3-color-palette-black-90);
+}
+/* Dialog headings receive programmatic focus as a destination: no ring/shadow box.
+   Unlayered on purpose — must beat O3's unlayered :focus-visible box-shadow. */
+h1:focus-visible,
+h2:focus-visible,
+h3:focus-visible,
+h4:focus-visible,
+h5:focus-visible,
+h6:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+/* Sidebar header actions share one height; the gear glyph gets breathing room. */
+.sidebar-action-btn.o3-button {
+    height: 32px;
+}
+.sidebar-gear-btn.o3-button {
+    width: 32px;
+    flex-shrink: 0;
 }

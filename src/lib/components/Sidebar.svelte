@@ -158,13 +158,16 @@ onDestroy(() => clearInterval(refreshTimer));
         style={`border-bottom: 1px solid ${$themeMode === "dark" ? "var(--o3-color-palette-black-30)" : "var(--o3-color-palette-black-10)"}`}
     >
         <!-- Search -->
-        <div class="relative w-full">
-            <input
-                type="text"
-                bind:value={$searchQuery}
-                placeholder="Search articles..."
-                class={`input text-sm h-8 rounded-none placeholder-o3-black-50 focus:ring-1 focus:ring-o3-teal w-full pl-8 ${$searchQuery ? "pr-8" : "pr-3"} ${$themeMode === "dark" ? "bg-o3-black-80 border-none text-o3-paper" : "bg-o3-white border border-o3-black-20 text-o3-black-90"}`}
-            />
+        <search class="block w-full">
+            <form class="relative w-full" role="search" on:submit|preventDefault>
+                <label for="article-search" class="sr-only">Search articles</label>
+                <input
+                    id="article-search"
+                    type="text"
+                    bind:value={$searchQuery}
+                    placeholder="Search articles..."
+                    class={`input text-sm h-8 rounded-none placeholder-o3-black-50 focus:ring-1 focus:ring-o3-teal w-full pl-8 ${$searchQuery ? "pr-8" : "pr-3"} ${$themeMode === "dark" ? "bg-o3-black-80 border-none text-o3-paper" : "bg-o3-white border border-o3-black-20 text-o3-black-90"}`}
+                />
             <span
                 class="absolute left-2 top-1.5 w-4 h-4 bg-o3-black-50 opacity-80 pointer-events-none"
                 style="
@@ -187,15 +190,16 @@ onDestroy(() => clearInterval(refreshTimer));
                 >
                     ×
                 </button>
-            {/if}
-        </div>
+                {/if}
+            </form>
+        </search>
 
         <div class="divider-h border-o3-black-80 my-2"></div>
 
-        <div class="flex gap-1">
+        <div class="flex gap-3">
             {#if $refreshProgress}
                 <button
-                    class="flex-1 o3-button o3-button--small relative overflow-hidden !bg-o3-black-80 !text-o3-paper !border-none cursor-default"
+                    class="sidebar-action-btn flex-1 o3-button o3-button--small relative overflow-hidden !bg-o3-black-80 !text-o3-paper !border-none cursor-default"
                     disabled
                 >
                     <div
@@ -203,13 +207,13 @@ onDestroy(() => clearInterval(refreshTimer));
                         style="width: {($refreshProgress.completed / $refreshProgress.total) *
                             100}%"
                     ></div>
-                    <span class="relative z-10"
+                    <span class="relative z-10" role="status" aria-live="polite"
                         >Updating {$refreshProgress.completed}/{$refreshProgress.total}</span
                     >
                 </button>
             {:else}
                 <button
-                    class="flex-1 o3-button o3-button--secondary o3-button--small o3-button-icon o3-button-icon--refresh"
+                    class="sidebar-action-btn flex-1 o3-button o3-button--secondary o3-button--small o3-button-icon o3-button-icon--refresh"
                     data-o3-theme={$themeMode === "dark" ? "inverse" : "standard"}
                     on:click={handleRefreshAll}
                 >
@@ -217,7 +221,7 @@ onDestroy(() => clearInterval(refreshTimer));
                 </button>
             {/if}
             <button
-                class="o3-button o3-button--secondary o3-button--small {isManaging
+                class="sidebar-action-btn o3-button o3-button--secondary o3-button--small {isManaging
                     ? 'o3-button--primary'
                     : ''}"
                 data-o3-theme={$themeMode === "dark" ? "inverse" : "standard"}
@@ -227,7 +231,7 @@ onDestroy(() => clearInterval(refreshTimer));
                 {isManaging ? "Done" : "Manage"}
             </button>
             <button
-                class="o3-button o3-button--secondary o3-button--small o3-button-icon o3-button-icon--settings o3-button-icon--icon-only"
+                class="sidebar-action-btn sidebar-gear-btn o3-button o3-button--secondary o3-button--small o3-button-icon o3-button-icon--settings o3-button-icon--icon-only"
                 data-o3-theme={$themeMode === "dark" ? "inverse" : "standard"}
                 on:click={() => ($showSettings = true)}
                 title="Settings"
@@ -333,7 +337,7 @@ onDestroy(() => clearInterval(refreshTimer));
                                 >
                                     <button
                                         class="o3-button o3-button--ghost o3-button--small o3-button-icon o3-button-icon--refresh o3-button-icon--icon-only {isFeedUpdating
-                                            ? 'animate-spin'
+                                            ? 'motion-safe:animate-spin'
                                             : ''}"
                                         data-o3-theme={$themeMode === "dark"
                                             ? "inverse"
@@ -431,7 +435,7 @@ onDestroy(() => clearInterval(refreshTimer));
                             >
                                 <button
                                     class="o3-button o3-button--ghost o3-button--small o3-button-icon o3-button-icon--refresh o3-button-icon--icon-only {isFeedUpdating
-                                        ? 'animate-spin'
+                                        ? 'motion-safe:animate-spin'
                                         : ''}"
                                     data-o3-theme={$themeMode === "dark" ? "inverse" : "standard"}
                                     on:click={(e) => handleRefreshFeed(feed, e)}

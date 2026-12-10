@@ -1,24 +1,40 @@
 <script lang="ts">
-import { onMount, onDestroy } from "svelte";
-import { fade, scale } from "svelte/transition";
+import { onMount } from "svelte";
+import { scale } from "svelte/transition";
 import { quintOut } from "svelte/easing";
 import Dexie from "dexie";
 import { showSettings, themeMode, userSettings, showHelp } from "../stores";
 import { importOPML, exportOPML } from "../opml";
 import { importBackup, exportBackup } from "../backup";
 import { addNewFeed } from "../rss";
+import { openDialog, onDialogClosed } from "../dialog";
+import { motionDuration } from "../motion";
 
-let prevOverflow = "";
-onMount(() => {
-    prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-});
-onDestroy(() => {
-    document.body.style.overflow = prevOverflow;
-});
+let dialogEl: HTMLDialogElement | null = null;
+
+onMount(() => openDialog(dialogEl, "[data-safe-action]"));
 
 function close() {
+    dialogEl?.close();
+    onDialogClosed();
     $showSettings = false;
+}
+
+// Backup path when the browser closes the dialog itself (Esc, closedby).
+function handleClose() {
+    onDialogClosed();
+    $showSettings = false;
+}
+
+function handleBackdropClick(e: MouseEvent) {
+    if (e.target === dialogEl) close();
+}
+
+function handleKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape" && dialogEl?.open) {
+        e.preventDefault();
+        close();
+    }
 }
 
 let isDark: boolean;
@@ -115,23 +131,25 @@ async function handleBackupSelect(e: Event) {
 }
 </script>
 
-<div
-    class="fixed inset-0 z-50 flex items-center justify-center"
-    style={`background:${isDark ? "var(--o3-color-palette-black-90)" : "var(--o3-color-palette-paper)"}`}
-    transition:fade={{ duration: 200 }}
+<!-- A dialog receives its own Escape and backdrop clicks; these handlers are intended. -->
+<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
+<dialog
+    bind:this={dialogEl}
+    on:close={handleClose}
+    on:click={handleBackdropClick}
+    on:keydown={handleKeydown}
+    {...{ closedby: "any" }}
+    class="m-auto w-full max-w-md p-0 border border-o3-teal shadow-2xl rounded"
+    style={`--dialog-backdrop:${isDark ? "var(--o3-color-palette-black-90)" : "var(--o3-color-palette-paper)"};background:var(--vesper-panel)`}
+    aria-labelledby="settings-title"
+    in:scale={{ start: 0.95, duration: motionDuration(300), easing: quintOut }}
 >
-    <button class="fixed inset-0 cursor-default" on:click={close} aria-label="Close settings modal"
-    ></button>
-
-    <div
-        class="border border-o3-teal p-6 shadow-2xl max-w-md w-full rounded relative z-10"
-        role="dialog"
-        aria-modal="true"
-        style="background:var(--vesper-panel)"
-        in:scale={{ start: 0.95, duration: 300, easing: quintOut }}
-    >
+    <div class="p-6 max-h-[90vh] overflow-y-auto">
         <div class="mb-6">
             <h2
+                id="settings-title"
+                tabindex="-1"
+                data-safe-action
                 class="text-2xl font-headline font-bold mb-2"
                 style={`color:${isDark ? "var(--o3-color-palette-white)" : "var(--o3-color-palette-black-90)"}`}
             >
@@ -147,6 +165,8 @@ async function handleBackupSelect(e: Event) {
 
         {#if errorMessage}
             <div
+                id="settings-error"
+                role="alert"
                 class="mb-4 rounded border border-o3-claret px-3 py-2"
                 style={`background:${isDark ? "rgba(126, 15, 51, 0.12)" : "rgba(126, 15, 51, 0.05)"}`}
             >
@@ -162,6 +182,8 @@ async function handleBackupSelect(e: Event) {
 
         {#if isImporting}
             <div
+                role="status"
+                aria-live="polite"
                 class="mb-4 rounded border border-o3-teal px-4 py-3"
                 style={`background:${isDark ? "rgba(17, 153, 142, 0.12)" : "rgba(17, 153, 142, 0.05)"}`}
             >
@@ -185,7 +207,7 @@ async function handleBackupSelect(e: Event) {
                 {:else}
                     <div class="flex items-center gap-2">
                         <div
-                            class="animate-spin h-4 w-4 border-2 border-o3-teal border-t-transparent rounded-full"
+                            class="motion-safe:animate-spin h-4 w-4 border-2 border-o3-teal border-t-transparent rounded-full"
                         ></div>
                         <p
                             class="text-xs"
@@ -247,6 +269,7 @@ async function handleBackupSelect(e: Event) {
                             type="checkbox"
                             bind:checked={$userSettings.useDirectFetch}
                             class="sr-only peer"
+                            aria-label="Direct Fetch Mode"
                         />
                         <div
                             class="w-11 h-6 bg-o3-black-20 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-o3-teal rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-o3-teal"
@@ -266,23 +289,25 @@ async function handleBackupSelect(e: Event) {
             <!-- Add Feed -->
             <div class="space-y-2">
                 <h3 class="text-sm font-bold uppercase tracking-wider text-o3-teal">Add Feed</h3>
-                <div class="flex gap-2">
+                <form class="flex gap-3" on:submit|preventDefault={handleAddFeed}>
+                    <label for="settings-feed-url" class="sr-only">Feed URL</label>
                     <input
+                        id="settings-feed-url"
                         type="text"
                         bind:value={newFeedUrl}
                         placeholder="Feed URL..."
                         class={`input text-sm h-9 rounded-none placeholder-o3-black-50 focus:ring-1 focus:ring-o3-teal flex-1 ${isDark ? "bg-o3-black-80 border-none text-o3-paper" : "bg-o3-white border border-o3-black-20 text-o3-black-90"}`}
-                        on:keydown={(e) => e.key === "Enter" && handleAddFeed()}
+                        aria-describedby={errorMessage ? "settings-error" : undefined}
                         disabled={isAddingFeed}
                     />
                     <button
+                        type="submit"
                         class="btn-vesper-secondary btn-vesper-small"
-                        on:click={handleAddFeed}
                         disabled={!newFeedUrl.trim() || isAddingFeed}
                     >
                         {isAddingFeed ? "Adding..." : "Add"}
                     </button>
-                </div>
+                </form>
             </div>
 
             <!-- OPML -->
@@ -290,7 +315,7 @@ async function handleBackupSelect(e: Event) {
                 <h3 class="text-sm font-bold uppercase tracking-wider text-o3-teal">
                     OPML Import/Export
                 </h3>
-                <div class="flex gap-2">
+                <div class="flex gap-3">
                     <button
                         class="btn-vesper-secondary btn-vesper-small flex-1"
                         on:click={() => document.getElementById("opmlInput")?.click()}
@@ -316,7 +341,7 @@ async function handleBackupSelect(e: Event) {
             <!-- Backup -->
             <div class="space-y-2">
                 <h3 class="text-sm font-bold uppercase tracking-wider text-o3-teal">Full Backup</h3>
-                <div class="flex gap-2">
+                <div class="flex gap-3">
                     <button
                         class="btn-vesper-secondary btn-vesper-small flex-1"
                         on:click={() => document.getElementById("backupInput")?.click()}
@@ -344,4 +369,10 @@ async function handleBackupSelect(e: Event) {
             <button class="btn-vesper-text" on:click={close}> Close </button>
         </div>
     </div>
-</div>
+</dialog>
+
+<style>
+dialog::backdrop {
+    background: var(--dialog-backdrop);
+}
+</style>

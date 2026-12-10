@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { onDestroy } from 'svelte';
     import { liveQuery } from 'dexie';
     import Dexie from 'dexie';
     import { db } from '../db';
@@ -7,6 +6,7 @@
     import { addNewFeed } from '../rss';
     import { themeMode } from '../stores';
     import { STARTER_FEEDS } from '../config';
+    import { openDialog, onDialogClosed } from '../dialog';
 
     const feedCountStore = liveQuery(() => db.feeds.count());
 
@@ -17,7 +17,7 @@
     let isImporting = false;
     let isLoadingStarters = false;
     let starterProgress = '';
-    let previousBodyOverflow: string | null = null;
+    let dialogEl: HTMLDialogElement | null = null;
 
     $: isDark = $themeMode === 'dark';
     $: feedCount = $feedCountStore;
@@ -25,9 +25,27 @@
     $: busy = isAdding || isImporting || isLoadingStarters;
 
     function close() {
+        dialogEl?.close();
+        handleClose();
+    }
+
+    // Backup path when the browser closes the dialog itself (Esc, closedby).
+    function handleClose() {
         dismissed = true;
         errorMessage = null;
         starterProgress = '';
+        onDialogClosed();
+    }
+
+    function handleBackdropClick(e: MouseEvent) {
+        if (e.target === dialogEl) close();
+    }
+
+    function handleKeydown(e: KeyboardEvent) {
+        if (e.key === 'Escape' && dialogEl?.open) {
+            e.preventDefault();
+            close();
+        }
     }
 
     $: if (typeof feedCount === 'number' && feedCount > 0) {
@@ -37,23 +55,12 @@
         starterProgress = '';
     }
 
-    $: if (typeof document !== 'undefined') {
-        if (shouldShow) {
-            if (previousBodyOverflow === null) {
-                previousBodyOverflow = document.body.style.overflow;
-            }
-            document.body.style.overflow = 'hidden';
-        } else if (previousBodyOverflow !== null) {
-            document.body.style.overflow = previousBodyOverflow;
-            previousBodyOverflow = null;
-        }
+    $: if (shouldShow && dialogEl && !dialogEl.open) {
+        openDialog(dialogEl, '[data-safe-action]');
     }
-
-    onDestroy(() => {
-        if (previousBodyOverflow !== null && typeof document !== 'undefined') {
-            document.body.style.overflow = previousBodyOverflow;
-        }
-    });
+    $: if (!shouldShow && dialogEl?.open) {
+        dialogEl.close();
+    }
 
     async function handleFileSelect(e: Event) {
         const input = e.target as HTMLInputElement;
@@ -149,21 +156,21 @@
 </script>
 
 {#if shouldShow}
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4" style={`background:${isDark ? 'rgba(0, 0, 0, 0.9)' : 'rgba(255, 255, 255, 0.9)'}`}>
-        <button
-            class="fixed inset-0 cursor-default"
-            on:click={close}
-            aria-label="Close onboarding modal"
-        ></button>
-
-        <div
-            class="border border-o3-teal p-8 shadow-2xl max-w-lg w-full rounded relative z-10 max-h-[90vh] overflow-y-auto"
-            role="dialog"
-            aria-modal="true"
-            style="background:var(--vesper-panel)"
-        >
+    <!-- A dialog receives its own Escape and backdrop clicks; these handlers are intended. -->
+    <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
+    <dialog
+        bind:this={dialogEl}
+        on:close={handleClose}
+        on:click={handleBackdropClick}
+        on:keydown={handleKeydown}
+        {...{ closedby: "any" }}
+        class="m-auto w-full max-w-lg p-0 border border-o3-teal shadow-2xl rounded max-h-[90vh]"
+        style={`--dialog-backdrop:${isDark ? 'var(--o3-color-palette-black-90)' : 'var(--o3-color-palette-paper)'};background:var(--vesper-panel)`}
+        aria-labelledby="onboarding-title"
+    >
+        <div class="p-8 overflow-y-auto max-h-[90vh]">
             <div class="mb-6 text-center">
-                <h2 class="text-3xl font-headline font-bold mb-3" style={`color:${isDark ? 'var(--o3-color-palette-white)' : 'var(--o3-color-palette-black-90)'}`}>Welcome to Vesper</h2>
+                <h2 id="onboarding-title" tabindex="-1" data-safe-action class="text-3xl font-headline font-bold mb-3" style={`color:${isDark ? 'var(--o3-color-palette-white)' : 'var(--o3-color-palette-black-90)'}`}>Welcome to Vesper</h2>
                 <p class="text-base" style={`color:${isDark ? 'var(--o3-color-palette-black-40)' : 'var(--o3-color-palette-black-70)'}`}>
                     Offline-first RSS. Add a feed, import OPML, or load a starter pack to fill the three panes.
                 </p>
@@ -171,6 +178,8 @@
 
             {#if errorMessage}
                 <div
+                    id="onboarding-error"
+                    role="alert"
                     class="mb-4 rounded border border-o3-claret px-3 py-2"
                     style={`background:${isDark ? 'rgba(126, 15, 51, 0.12)' : 'rgba(126, 15, 51, 0.05)'}`}
                 >
@@ -181,9 +190,9 @@
 
             <div class="space-y-6">
                 <!-- Starter feeds -->
-                <div class="space-y-3">
+                <div class="space-y-4">
                     <h3 class="text-sm font-bold uppercase tracking-wider" style="color:var(--o3-color-palette-teal)">Try a starter feed</h3>
-                    <div class="flex flex-wrap gap-2">
+                    <div class="grid grid-cols-2 gap-3">
                         {#each STARTER_FEEDS as feed (feed.url)}
                             <button
                                 type="button"
@@ -207,6 +216,7 @@
                             Load starter pack ({STARTER_FEEDS.length} feeds)
                         {/if}
                     </button>
+                    <p class="sr-only" role="status" aria-live="polite">{starterProgress}</p>
                 </div>
 
                 <!-- Divider -->
@@ -222,23 +232,25 @@
                 <!-- Add Feed -->
                 <div class="space-y-3">
                     <h3 class="text-sm font-bold uppercase tracking-wider" style="color:var(--o3-color-palette-teal)">Paste a feed URL</h3>
-                    <div class="flex gap-2">
+                    <form class="flex gap-3" on:submit|preventDefault={handleAddFeed}>
+                        <label for="onboarding-feed-url" class="sr-only">Feed URL</label>
                         <input
+                            id="onboarding-feed-url"
                             type="text"
                             bind:value={newFeedUrl}
                             placeholder="https://example.com/rss"
                             class={`input text-sm h-10 rounded placeholder-o3-black-50 focus:ring-1 focus:ring-o3-teal flex-1 ${isDark ? 'bg-o3-black-80 border-none text-o3-paper' : 'bg-o3-white border border-o3-black-20 text-o3-black-90'}`}
-                            on:keydown={(e) => e.key === 'Enter' && handleAddFeed()}
+                            aria-describedby={errorMessage ? 'onboarding-error' : undefined}
                             disabled={busy}
                         />
                         <button
+                            type="submit"
                             class="btn-vesper-secondary"
-                            on:click={handleAddFeed}
                             disabled={!newFeedUrl.trim() || busy}
                         >
                             {isAdding && !isLoadingStarters ? 'Adding…' : 'Add'}
                         </button>
-                    </div>
+                    </form>
                 </div>
 
                 <!-- Divider -->
@@ -262,6 +274,9 @@
                         {isImporting ? 'Importing…' : 'Choose OPML File'}
                     </button>
                     <input type="file" id="onboarding-opml-input" class="hidden" on:change={handleFileSelect} accept=".opml,.xml" />
+                    <p class="sr-only" role="status" aria-live="polite">
+                        {isImporting ? 'Importing OPML file' : ''}
+                    </p>
                 </div>
             </div>
 
@@ -275,5 +290,11 @@
                 </button>
             </div>
         </div>
-    </div>
+    </dialog>
 {/if}
+
+<style>
+dialog::backdrop {
+    background: var(--dialog-backdrop);
+}
+</style>

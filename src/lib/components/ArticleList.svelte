@@ -26,6 +26,7 @@ import { formatDistanceToNow } from "date-fns";
 import { tokenize } from "../search";
 import { logger } from "../logger";
 import { showConfirm } from "../confirm";
+import { motionDuration, prefersReducedMotion, scrollBehavior } from "../motion";
 
 let filterStatus: "all" | "unread" = "all";
 let selectedIds = new Set<number>();
@@ -57,7 +58,7 @@ $: {
 
         if (searchTokens.length > 0) {
             // Use the longest token first to keep the candidate set as small as possible.
-            const [firstToken, ...remainingTokens] = [...searchTokens].sort(
+            const [firstToken, ...remainingTokens] = searchTokens.toSorted(
                 (left, right) => right.length - left.length
             );
 
@@ -371,7 +372,7 @@ function scrollToArticle(id: number, align: "start" | "end" | "center" | "neares
                 }
             }
 
-            container.scrollTo({ top: targetScroll, behavior: "smooth" });
+            container.scrollTo({ top: targetScroll, behavior: scrollBehavior() });
         }
     }, 10);
 }
@@ -565,7 +566,7 @@ function handleWindowClick(event: MouseEvent) {
                     <p class="text-sm opacity-90 break-words">{currentFeed.error}</p>
                 </div>
             </div>
-            <div class="flex gap-2 pl-6 flex-wrap">
+            <div class="flex gap-3 pl-6 flex-wrap">
                 {#if isProxyError(currentFeed.error) && !$userSettings.useDirectFetch}
                     <button
                         class="px-3 py-1 bg-o3-teal text-white text-xs font-bold uppercase tracking-wider hover:bg-o3-teal/80"
@@ -641,7 +642,7 @@ function handleWindowClick(event: MouseEvent) {
                 </div>
 
                 <!-- Batch Mode Toggle & Actions Menu -->
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-3">
                     <button
                         class="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-all rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-o3-teal"
                         class:bg-o3-teal={selectionMode}
@@ -759,7 +760,7 @@ function handleWindowClick(event: MouseEvent) {
                 </div>
 
                 <!-- Action Buttons -->
-                <div class="flex items-center gap-2 flex-wrap">
+                <div class="flex items-center gap-3 flex-wrap">
                     <!-- Select All Toggle -->
                     <button
                         class="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-o3-teal"
@@ -831,9 +832,9 @@ function handleWindowClick(event: MouseEvent) {
                 <div
                     id={"article-list-item-" + article.id}
                     in:fly={{
-                        y: 20,
-                        duration: i < MAX_ANIMATED_LIST_ITEMS ? 240 : 0,
-                        delay: i < MAX_ANIMATED_LIST_ITEMS ? i * 16 : 0,
+                        y: prefersReducedMotion() ? 0 : 20,
+                        duration: i < MAX_ANIMATED_LIST_ITEMS ? motionDuration(240) : 0,
+                        delay: i < MAX_ANIMATED_LIST_ITEMS ? motionDuration(i * 16) : 0,
                         easing: quintOut,
                     }}
                     class="relative w-full flex items-stretch border-b group transition-colors duration-200"
@@ -849,7 +850,7 @@ function handleWindowClick(event: MouseEvent) {
                     style={`border-color: ${isArticleSelected(article.id) ? "transparent" : $themeMode === "dark" ? "rgba(255, 255, 255, 0.1)" : "var(--o3-color-palette-black-30)"}`}
                 >
                     <button
-                        class="flex-1 text-left p-4 relative min-w-0 focus:outline-none outline-none ring-0 focus:ring-0 active:scale-[0.99] transition-transform duration-100"
+                        class="flex-1 text-left p-4 relative min-w-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-o3-teal active:scale-[0.99] transition-transform duration-100"
                         on:click={() =>
                             selectionMode ? toggleSelection(article.id) : selectArticle(article.id)}
                         aria-label={`Read article: ${article.title}`}
