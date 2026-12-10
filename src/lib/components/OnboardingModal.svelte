@@ -165,7 +165,7 @@
         on:keydown={handleKeydown}
         {...{ closedby: "any" }}
         class="m-auto w-full max-w-lg p-0 border border-o3-teal shadow-2xl rounded max-h-[90vh]"
-        style={`--dialog-backdrop:${isDark ? 'rgba(0, 0, 0, 0.9)' : 'rgba(255, 255, 255, 0.9)'};background:var(--vesper-panel)`}
+        style={`--dialog-backdrop:${isDark ? 'var(--o3-color-palette-black-90)' : 'var(--o3-color-palette-paper)'};background:var(--vesper-panel)`}
         aria-labelledby="onboarding-title"
     >
         <div class="p-8 overflow-y-auto max-h-[90vh]">

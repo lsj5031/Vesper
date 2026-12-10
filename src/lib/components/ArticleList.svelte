@@ -850,7 +850,7 @@ function handleWindowClick(event: MouseEvent) {
                     style={`border-color: ${isArticleSelected(article.id) ? "transparent" : $themeMode === "dark" ? "rgba(255, 255, 255, 0.1)" : "var(--o3-color-palette-black-30)"}`}
                 >
                     <button
-                        class="flex-1 text-left p-4 relative min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-o3-teal active:scale-[0.99] transition-transform duration-100"
+                        class="flex-1 text-left p-4 relative min-w-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-o3-teal active:scale-[0.99] transition-transform duration-100"
                         on:click={() =>
                             selectionMode ? toggleSelection(article.id) : selectArticle(article.id)}
                         aria-label={`Read article: ${article.title}`}

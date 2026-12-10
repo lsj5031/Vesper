@@ -62,7 +62,7 @@ function handleKeydown(e: KeyboardEvent) {
     class="m-auto w-full max-w-md p-0 border shadow-2xl rounded"
     class:border-o3-claret={$confirmState.isDangerous}
     class:border-o3-teal={!$confirmState.isDangerous}
-    style={`--dialog-backdrop:${isDark ? "rgba(0, 0, 0, 0.9)" : "rgba(255, 255, 255, 0.9)"};background:var(--vesper-panel)`}
+    style={`--dialog-backdrop:${isDark ? "var(--o3-color-palette-black-90)" : "var(--o3-color-palette-paper)"};background:var(--vesper-panel)`}
     aria-labelledby="confirm-title"
     aria-describedby="confirm-message"
 >
