@@ -16,8 +16,11 @@ onMount(() => openDialog(dialogEl, "[data-safe-action]"));
 
 function close() {
     dialogEl?.close();
+    onDialogClosed();
+    $showSettings = false;
 }
 
+// Backup path when the browser closes the dialog itself (Esc, closedby).
 function handleClose() {
     onDialogClosed();
     $showSettings = false;

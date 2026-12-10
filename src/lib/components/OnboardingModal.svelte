@@ -26,8 +26,10 @@
 
     function close() {
         dialogEl?.close();
+        handleClose();
     }
 
+    // Backup path when the browser closes the dialog itself (Esc, closedby).
     function handleClose() {
         dismissed = true;
         errorMessage = null;

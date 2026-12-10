@@ -17,15 +17,22 @@ $: if (dialogEl) {
 }
 
 function cancel() {
-    confirmed = false;
-    dialogEl?.close();
+    finish(false);
 }
 
 function confirm() {
-    confirmed = true;
-    dialogEl?.close();
+    finish(true);
 }
 
+function finish(result: boolean) {
+    confirmed = result;
+    dialogEl?.close();
+    onDialogClosed();
+    closeConfirm(result);
+    confirmed = false;
+}
+
+// Backup path when the browser closes the dialog itself (Esc, closedby).
 function handleClose() {
     onDialogClosed();
     closeConfirm(confirmed);
