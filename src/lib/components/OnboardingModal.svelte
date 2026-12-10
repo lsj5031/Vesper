@@ -190,9 +190,9 @@
 
             <div class="space-y-6">
                 <!-- Starter feeds -->
-                <div class="space-y-3">
+                <div class="space-y-4">
                     <h3 class="text-sm font-bold uppercase tracking-wider" style="color:var(--o3-color-palette-teal)">Try a starter feed</h3>
-                    <div class="flex flex-wrap gap-2">
+                    <div class="grid grid-cols-2 gap-3">
                         {#each STARTER_FEEDS as feed (feed.url)}
                             <button
                                 type="button"
