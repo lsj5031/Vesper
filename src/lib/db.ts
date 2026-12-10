@@ -20,6 +20,8 @@ export interface Feed {
     gapDetectedAt?: number; // When the gap was detected (epoch ms)
     gapDismissedAt?: number; // When this detection was dismissed; active iff !== gapDetectedAt
     lastWindowSize?: number; // Item count of the previous fetch window
+    gapRecoveryAttemptedAt?: number; // When gap recovery was last attempted (epoch ms)
+    gapRecoveredCount?: number; // Total articles recovered for detected gaps
 }
 
 export interface Article {
@@ -35,6 +37,8 @@ export interface Article {
     receivedDate: number; // When we fetched it
     read: 0 | 1; // Boolean stored as number for easier indexing if needed
     starred: 0 | 1;
+    recovered?: boolean; // True when ingested via gap recovery (stored read)
+    recoveredFrom?: string; // Recovery source key (e.g. 'web.archive.org')
     words?: string[]; // Search tokens
 }
 
