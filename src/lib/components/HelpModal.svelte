@@ -4,6 +4,7 @@ import { showHelp, themeMode } from "../stores";
 import { scale } from "svelte/transition";
 import { quintOut } from "svelte/easing";
 import { openDialog, onDialogClosed } from "../dialog";
+import { motionDuration } from "../motion";
 
 let dialogEl: HTMLDialogElement | null = null;
 
@@ -33,6 +34,8 @@ let isDark: boolean;
 $: isDark = $themeMode === "dark";
 </script>
 
+<!-- A dialog receives its own Escape and backdrop clicks; these handlers are intended. -->
+<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
 <dialog
     bind:this={dialogEl}
     on:close={handleClose}
@@ -42,7 +45,7 @@ $: isDark = $themeMode === "dark";
     class="m-auto w-full max-w-md p-0 border border-o3-teal shadow-2xl rounded"
     style={`--dialog-backdrop:${isDark ? "rgba(0, 0, 0, 0.9)" : "rgba(255, 255, 255, 0.9)"};background:var(--vesper-panel)`}
     aria-labelledby="help-title"
-    in:scale={{ start: 0.95, duration: 300, easing: quintOut }}
+    in:scale={{ start: 0.95, duration: motionDuration(300), easing: quintOut }}
 >
     <div class="p-6">
         <div class="mb-6">

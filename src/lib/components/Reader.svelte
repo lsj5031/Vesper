@@ -6,6 +6,7 @@ import { format } from "date-fns";
 import { fly } from "svelte/transition";
 import { quintOut } from "svelte/easing";
 import { showConfirm } from "../confirm";
+import { prefersReducedMotion, scrollBehavior } from "../motion";
 
 type ReaderArticle = Article & { content: string };
 
@@ -116,9 +117,9 @@ function handleKeydown(event: KeyboardEvent) {
         const pageHeight = scrollContainer.clientHeight;
         // Shift+Space = Page Up, Space = Page Down (standard browser behavior, but we might trap it)
         if (event.shiftKey) {
-            scrollContainer.scrollBy({ top: -pageHeight * 0.8, behavior: "smooth" });
+            scrollContainer.scrollBy({ top: -pageHeight * 0.8, behavior: scrollBehavior() });
         } else {
-            scrollContainer.scrollBy({ top: pageHeight * 0.8, behavior: "smooth" });
+            scrollContainer.scrollBy({ top: pageHeight * 0.8, behavior: scrollBehavior() });
         }
         return;
     }
@@ -126,14 +127,14 @@ function handleKeydown(event: KeyboardEvent) {
     // Vim Scroll
     const step = 150;
     if (event.key === "j") {
-        scrollContainer.scrollBy({ top: step, behavior: "smooth" });
+        scrollContainer.scrollBy({ top: step, behavior: scrollBehavior() });
     }
     if (event.key === "k") {
-        scrollContainer.scrollBy({ top: -step, behavior: "smooth" });
+        scrollContainer.scrollBy({ top: -step, behavior: scrollBehavior() });
     }
 
     if (event.key === "G") {
-        scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: "smooth" });
+        scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: scrollBehavior() });
     }
 
     if (event.key === "g") {
@@ -152,7 +153,7 @@ function handleKeydown(event: KeyboardEvent) {
 }
 
 function scrollToTop() {
-    scrollContainer?.scrollTo({ top: 0, behavior: "smooth" });
+    scrollContainer?.scrollTo({ top: 0, behavior: scrollBehavior() });
 }
 </script>
 
@@ -174,7 +175,12 @@ function scrollToTop() {
     {#if $articleStore}
         {#key $articleStore.id}
             <article
-                in:fly={{ y: 15, duration: 400, delay: 100, easing: quintOut }}
+                in:fly={{
+                    y: prefersReducedMotion() ? 0 : 15,
+                    duration: prefersReducedMotion() ? 0 : 400,
+                    delay: prefersReducedMotion() ? 0 : 100,
+                    easing: quintOut,
+                }}
                 class="w-full px-8 py-12 border"
                 class:bg-o3-black-80={$themeMode === "dark"}
                 class:bg-o3-paper={$themeMode !== "dark"}

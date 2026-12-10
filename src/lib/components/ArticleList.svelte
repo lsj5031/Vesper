@@ -26,6 +26,7 @@ import { formatDistanceToNow } from "date-fns";
 import { tokenize } from "../search";
 import { logger } from "../logger";
 import { showConfirm } from "../confirm";
+import { motionDuration, prefersReducedMotion, scrollBehavior } from "../motion";
 
 let filterStatus: "all" | "unread" = "all";
 let selectedIds = new Set<number>();
@@ -371,7 +372,7 @@ function scrollToArticle(id: number, align: "start" | "end" | "center" | "neares
                 }
             }
 
-            container.scrollTo({ top: targetScroll, behavior: "smooth" });
+            container.scrollTo({ top: targetScroll, behavior: scrollBehavior() });
         }
     }, 10);
 }
@@ -831,9 +832,9 @@ function handleWindowClick(event: MouseEvent) {
                 <div
                     id={"article-list-item-" + article.id}
                     in:fly={{
-                        y: 20,
-                        duration: i < MAX_ANIMATED_LIST_ITEMS ? 240 : 0,
-                        delay: i < MAX_ANIMATED_LIST_ITEMS ? i * 16 : 0,
+                        y: prefersReducedMotion() ? 0 : 20,
+                        duration: i < MAX_ANIMATED_LIST_ITEMS ? motionDuration(240) : 0,
+                        delay: i < MAX_ANIMATED_LIST_ITEMS ? motionDuration(i * 16) : 0,
                         easing: quintOut,
                     }}
                     class="relative w-full flex items-stretch border-b group transition-colors duration-200"

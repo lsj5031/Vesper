@@ -8,6 +8,7 @@ import { importOPML, exportOPML } from "../opml";
 import { importBackup, exportBackup } from "../backup";
 import { addNewFeed } from "../rss";
 import { openDialog, onDialogClosed } from "../dialog";
+import { motionDuration } from "../motion";
 
 let dialogEl: HTMLDialogElement | null = null;
 
@@ -127,6 +128,8 @@ async function handleBackupSelect(e: Event) {
 }
 </script>
 
+<!-- A dialog receives its own Escape and backdrop clicks; these handlers are intended. -->
+<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
 <dialog
     bind:this={dialogEl}
     on:close={handleClose}
@@ -136,7 +139,7 @@ async function handleBackupSelect(e: Event) {
     class="m-auto w-full max-w-md p-0 border border-o3-teal shadow-2xl rounded"
     style={`--dialog-backdrop:${isDark ? "var(--o3-color-palette-black-90)" : "var(--o3-color-palette-paper)"};background:var(--vesper-panel)`}
     aria-labelledby="settings-title"
-    in:scale={{ start: 0.95, duration: 300, easing: quintOut }}
+    in:scale={{ start: 0.95, duration: motionDuration(300), easing: quintOut }}
 >
     <div class="p-6">
         <div class="mb-6">
@@ -197,7 +200,7 @@ async function handleBackupSelect(e: Event) {
                 {:else}
                     <div class="flex items-center gap-2">
                         <div
-                            class="animate-spin h-4 w-4 border-2 border-o3-teal border-t-transparent rounded-full"
+                            class="motion-safe:animate-spin h-4 w-4 border-2 border-o3-teal border-t-transparent rounded-full"
                         ></div>
                         <p
                             class="text-xs"

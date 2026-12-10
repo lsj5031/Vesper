@@ -333,7 +333,7 @@ onDestroy(() => clearInterval(refreshTimer));
                                 >
                                     <button
                                         class="o3-button o3-button--ghost o3-button--small o3-button-icon o3-button-icon--refresh o3-button-icon--icon-only {isFeedUpdating
-                                            ? 'animate-spin'
+                                            ? 'motion-safe:animate-spin'
                                             : ''}"
                                         data-o3-theme={$themeMode === "dark"
                                             ? "inverse"
@@ -431,7 +431,7 @@ onDestroy(() => clearInterval(refreshTimer));
                             >
                                 <button
                                     class="o3-button o3-button--ghost o3-button--small o3-button-icon o3-button-icon--refresh o3-button-icon--icon-only {isFeedUpdating
-                                        ? 'animate-spin'
+                                        ? 'motion-safe:animate-spin'
                                         : ''}"
                                     data-o3-theme={$themeMode === "dark" ? "inverse" : "standard"}
                                     on:click={(e) => handleRefreshFeed(feed, e)}
