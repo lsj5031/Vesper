@@ -21,7 +21,9 @@ export default defineConfig({
 				]
 			},
 			workbox: {
-				globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}']
+				globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+				// Not part of the app shell: a manual test page and crawler-only images.
+				globIgnores: ['**/test-direct-fetch.html', '**/share-card.png', '**/vesper.ico']
 			}
 		})
 	],
