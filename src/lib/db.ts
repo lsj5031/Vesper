@@ -15,6 +15,11 @@ export interface Feed {
     lastFetched?: number;
     favicon?: string;
     error?: string; // Last fetch error if any
+    gapFrom?: string; // ISO date of oldest item in window after a detected gap
+    gapTo?: string; // ISO date of newest stored item before the gap
+    gapDetectedAt?: number; // When the gap was detected (epoch ms)
+    gapDismissedAt?: number; // When this detection was dismissed; active iff !== gapDetectedAt
+    lastWindowSize?: number; // Item count of the previous fetch window
 }
 
 export interface Article {

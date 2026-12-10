@@ -40,6 +40,7 @@ type ParsedFeedItem = {
     author?: string;
     isoDate?: string;
     pubDate?: string;
+    dateEstimated?: boolean; // true when isoDate was synthesized from now()/empty
 };
 
 type ParsedFeed = {
@@ -48,6 +49,28 @@ type ParsedFeed = {
     description: string;
     items: ParsedFeedItem[];
 };
+
+export interface FeedGapInput {
+    incomingGuids: readonly string[];
+    existingGuids: ReadonlySet<string>;
+    windowSize: number;
+    prevWindowSize?: number;
+    baselineCount: number;
+    incomingMinRealIsoDate?: string;
+    storedNewestIsoDate?: string;
+}
+
+// A gap is suspected when a full (non-shrunken) window after our newest stored
+// article contains no overlap with what we already have. The date guard rules
+// out GUID-churn false positives; estimated-date items are excluded by the caller.
+export function detectFeedGap(input: FeedGapInput): boolean {
+    if (!(input.baselineCount > 0)) return false;
+    if (!(input.windowSize > 0)) return false;
+    if (input.prevWindowSize !== undefined && input.windowSize < input.prevWindowSize) return false;
+    if (input.incomingGuids.some((guid) => input.existingGuids.has(guid))) return false;
+    if (!input.incomingMinRealIsoDate || !input.storedNewestIsoDate) return false;
+    return input.incomingMinRealIsoDate > input.storedNewestIsoDate;
+}
 
 const FEED_PROXY_BASE = (import.meta.env.VITE_FEED_PROXY_BASE || "").trim();
 const inFlightFeedRequests = new Map<string, Promise<ParsedFeed>>();
@@ -188,7 +211,7 @@ function looksLikeHtml(text: string, contentType: string | null): boolean {
 }
 
 // Parse RSS/Atom feed directly from XML (client-side)
-function parseFeedXml(xmlText: string): ParsedFeed {
+export function parseFeedXml(xmlText: string): ParsedFeed {
     const parser = new DOMParser();
     const xmlDoc = parser.parseFromString(xmlText, "text/xml");
 
@@ -248,6 +271,7 @@ function parseFeedXml(xmlText: string): ParsedFeed {
             summary,
             pubDate,
             isoDate: isoDate || new Date().toISOString(),
+            dateEstimated: isoDate ? undefined : true,
             "dc:creator": creator,
             author: creator,
         };
@@ -482,6 +506,42 @@ export async function syncFeed(
             existingGuidsSet.add(guid)
         );
 
+        // Gap detection inputs, computed BEFORE inserting any new articles.
+        // Server JSON items may carry an empty isoDate; treat those as estimated.
+        const realIsoDates = items
+            .filter((item) => !item.dateEstimated && item.isoDate)
+            .map((item) => item.isoDate as string);
+        const incomingMinRealIsoDate =
+            realIsoDates.length > 0
+                ? realIsoDates.reduce((min, date) => (date < min ? date : min))
+                : undefined;
+
+        const baselineCount = await db.articles.where("feedId").equals(feed.id!).count();
+
+        // Feeds are small, so sorting this feed's articles by isoDate (ascending)
+        // and taking the last is an acceptable way to find the newest stored date.
+        let storedNewestIsoDate: string | undefined;
+        if (baselineCount > 0) {
+            const feedArticles = await db.articles
+                .where("feedId")
+                .equals(feed.id!)
+                .sortBy("isoDate");
+            storedNewestIsoDate =
+                feedArticles.length > 0
+                    ? feedArticles[feedArticles.length - 1].isoDate || undefined
+                    : undefined;
+        }
+
+        const hasGap = detectFeedGap({
+            incomingGuids,
+            existingGuids: existingGuidsSet,
+            windowSize: items.length,
+            prevWindowSize: feed.lastWindowSize,
+            baselineCount,
+            incomingMinRealIsoDate,
+            storedNewestIsoDate,
+        });
+
         // Build lookups for backfilling missing links
         const preparedByGuid = new Map<string, PreparedArticle>();
         const preparedByTitle = new Map<string, PreparedArticle>();
@@ -600,6 +660,15 @@ export async function syncFeed(
                 title: nextFeedTitle,
                 lastFetched: syncCompletedAt,
                 error: undefined,
+                lastWindowSize: items.length,
+                ...(hasGap
+                    ? {
+                          gapFrom: incomingMinRealIsoDate,
+                          gapTo: storedNewestIsoDate,
+                          gapDetectedAt: syncCompletedAt,
+                          gapDismissedAt: undefined,
+                      }
+                    : {}),
             });
 
             for (const article of articlesNeedingLinkUpdate) {
