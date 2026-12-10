@@ -16,6 +16,11 @@ type BackupFeed = {
     lastFetched?: unknown;
     favicon?: unknown;
     error?: unknown;
+    gapFrom?: unknown;
+    gapTo?: unknown;
+    gapDetectedAt?: unknown;
+    gapDismissedAt?: unknown;
+    lastWindowSize?: unknown;
 };
 
 type BackupFolder = {
@@ -72,6 +77,11 @@ function normalizeBackupFeed(feed: BackupFeed): Feed {
         lastFetched: typeof feed.lastFetched === "number" ? feed.lastFetched : undefined,
         favicon: typeof feed.favicon === "string" ? feed.favicon : undefined,
         error: typeof feed.error === "string" ? feed.error : undefined,
+        gapFrom: typeof feed.gapFrom === "string" ? feed.gapFrom : undefined,
+        gapTo: typeof feed.gapTo === "string" ? feed.gapTo : undefined,
+        gapDetectedAt: typeof feed.gapDetectedAt === "number" ? feed.gapDetectedAt : undefined,
+        gapDismissedAt: typeof feed.gapDismissedAt === "number" ? feed.gapDismissedAt : undefined,
+        lastWindowSize: typeof feed.lastWindowSize === "number" ? feed.lastWindowSize : undefined,
     };
 }
 

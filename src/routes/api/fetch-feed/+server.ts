@@ -8,6 +8,7 @@ import { logger } from '$lib/logger';
 const rateLimit = new Map<string, { count: number, resetTime: number }>();
 const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
 const RATE_LIMIT_MAX = 30; // Max 30 requests per minute per IP
+const MAX_FEED_RESPONSE_BYTES = 2_000_000; // 2MB cap on upstream feed bodies
 
 function isSafeUrl(urlString: string): boolean {
     let parsedUrl;
@@ -80,6 +81,7 @@ type NormalizedFeedItem = {
     guid: string;
     pubDate: string;
     isoDate: string;
+    dateEstimated?: boolean; // true when isoDate was synthesized (parseDate failed/empty)
     'content:encoded': string;
     content: string;
     summary: string;
@@ -189,6 +191,7 @@ function normalizeFeed(text: string): NormalizedFeed {
             guid: getTextValue(item.guid) || getTextValue(item.id),
             pubDate: typeof pubDate === 'string' ? pubDate : '',
             isoDate: isoDate ?? '',
+            dateEstimated: isoDate ? undefined : true,
             'content:encoded': typeof contentEncoded === 'string' ? contentEncoded : '',
             content: contentText,
             summary: summaryText,
@@ -203,6 +206,37 @@ function normalizeFeed(text: string): NormalizedFeed {
         description: getTextValue(root.description) || getTextValue(root.subtitle),
         items
     };
+}
+
+async function readBodyWithCap(response: Response): Promise<string> {
+    if (!response.body) return response.text();
+
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value) continue;
+            total += value.byteLength;
+            if (total > MAX_FEED_RESPONSE_BYTES) {
+                await reader.cancel();
+                throw httpError(413, 'Feed response too large');
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return new TextDecoder().decode(bytes);
 }
 
 export const GET: RequestHandler = async ({ url, getClientAddress, request }) => {
@@ -251,7 +285,7 @@ export const GET: RequestHandler = async ({ url, getClientAddress, request }) =>
             throw httpError(response.status, `Feed returned ${response.status}`);
         }
 
-        const text = await response.text();
+        const text = await readBodyWithCap(response);
         let feedData;
         try {
             feedData = normalizeFeed(text);
