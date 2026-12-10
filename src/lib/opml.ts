@@ -1,9 +1,35 @@
-import { db } from './db';
+import { db, type Feed, type Folder } from './db';
 import { logger } from './logger';
 
-function escapeXml(s: string): string {
-    return s
+// Characters that are not legal in XML 1.0 documents.
+// eslint-disable-next-line no-control-regex
+const XML_INVALID_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+
+/**
+ * Coerces a stored feed field to text.
+ * Some feeds store `website` (and rare `title`) as a parsed Atom link object,
+ * e.g. { href, rel, type }, so accept a string, a link object, or nothing.
+ */
+function textValue(value: unknown): string {
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+    if (value && typeof value === 'object') {
+        const record = value as Record<string, unknown>;
+        if (typeof record.href === 'string') return record.href;
+        if (typeof record.url === 'string') return record.url;
+        if (typeof record['#text'] === 'string') return record['#text'];
+    }
+    return '';
+}
+
+function escapeXml(value: unknown): string {
+    return textValue(value)
+        .replace(XML_INVALID_CHARS, '')
         .replace(/&/g, '&amp;')
+        // Parsers normalize literal tab/LF/CR in attributes to spaces; keep them as references.
+        .replace(/\t/g, '&#x9;')
+        .replace(/\n/g, '&#xA;')
+        .replace(/\r/g, '&#xD;')
         .replace(/"/g, '&quot;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
@@ -145,6 +171,53 @@ export async function importOPML(file: File, onProgress?: (progress: ImportProgr
     });
 }
 
+function feedOutline(feed: Feed, indent: string): string {
+    const title = escapeXml(feed.title);
+    const xmlUrl = escapeXml(feed.url);
+    const htmlUrl = escapeXml(feed.website);
+    return `\n${indent}<outline type="rss" text="${title}" title="${title}" xmlUrl="${xmlUrl}" htmlUrl="${htmlUrl}"/>`;
+}
+
+/**
+ * Builds an OPML 2.0 document for every feed in the given lists.
+ *
+ * Feeds go inside their folder. Feeds with no folder, or with a folder id
+ * that no longer exists, go at the root of the body so no feed is dropped.
+ */
+export function generateOPML(feeds: readonly Feed[], folders: readonly Folder[]): string {
+    let opml = `<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Vesper Subscriptions</title>
+    <dateCreated>${new Date().toUTCString()}</dateCreated>
+  </head>
+  <body>`;
+
+    const knownFolderIds = new Set(folders.map((folder) => folder.id));
+
+    for (const folder of folders) {
+        // A folder with no stored id cannot own feeds; its feeds fall through to the root.
+        if (folder.id === undefined) continue;
+
+        const folderName = escapeXml(folder.name);
+        opml += `\n    <outline text="${folderName}" title="${folderName}">`;
+        for (const feed of feeds.filter((f) => f.folderId === folder.id)) {
+            opml += feedOutline(feed, '      ');
+        }
+        opml += `\n    </outline>`;
+    }
+
+    const rootFeeds = feeds.filter(
+        (feed) => feed.folderId === undefined || !knownFolderIds.has(feed.folderId)
+    );
+    for (const feed of rootFeeds) {
+        opml += feedOutline(feed, '    ');
+    }
+
+    opml += `\n  </body>\n</opml>`;
+    return opml;
+}
+
 /**
  * Exports feeds and folders to an OPML file.
  *
@@ -159,39 +232,7 @@ export async function importOPML(file: File, onProgress?: (progress: ImportProgr
 export async function exportOPML() {
     const feeds = await db.feeds.toArray();
     const folders = await db.folders.toArray();
-    
-    let opml = `<?xml version="1.0" encoding="UTF-8"?>
-<opml version="2.0">
-  <head>
-    <title>Vesper Subscriptions</title>
-    <dateCreated>${new Date().toUTCString()}</dateCreated>
-  </head>
-  <body>`;
-
-    // 1. Process Folders
-    for (const folder of folders) {
-        const folderName = escapeXml(folder.name);
-        opml += `\n    <outline text="${folderName}" title="${folderName}">`;
-        const folderFeeds = feeds.filter(f => f.folderId === folder.id);
-        for (const feed of folderFeeds) {
-            const title = escapeXml(feed.title || '');
-            const xmlUrl = escapeXml(feed.url || '');
-            const htmlUrl = escapeXml(feed.website || '');
-            opml += `\n      <outline type="rss" text="${title}" title="${title}" xmlUrl="${xmlUrl}" htmlUrl="${htmlUrl}"/>`;
-        }
-        opml += `\n    </outline>`;
-    }
-
-    // 2. Process Uncategorized
-    const uncategorized = feeds.filter(f => !f.folderId);
-    for (const feed of uncategorized) {
-        const title = escapeXml(feed.title || '');
-        const xmlUrl = escapeXml(feed.url || '');
-        const htmlUrl = escapeXml(feed.website || '');
-        opml += `\n    <outline type="rss" text="${title}" title="${title}" xmlUrl="${xmlUrl}" htmlUrl="${htmlUrl}"/>`;
-    }
-
-    opml += `\n  </body>\n</opml>`;
+    const opml = generateOPML(feeds, folders);
     
     const blob = new Blob([opml], { type: 'text/xml' });
     const url = URL.createObjectURL(blob);
