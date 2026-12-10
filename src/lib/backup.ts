@@ -21,6 +21,8 @@ type BackupFeed = {
     gapDetectedAt?: unknown;
     gapDismissedAt?: unknown;
     lastWindowSize?: unknown;
+    gapRecoveryAttemptedAt?: unknown;
+    gapRecoveredCount?: unknown;
 };
 
 type BackupFolder = {
@@ -42,6 +44,8 @@ type BackupArticle = {
     receivedDate?: unknown;
     read?: unknown;
     starred?: unknown;
+    recovered?: unknown;
+    recoveredFrom?: unknown;
     words?: unknown;
 };
 
@@ -82,6 +86,10 @@ function normalizeBackupFeed(feed: BackupFeed): Feed {
         gapDetectedAt: typeof feed.gapDetectedAt === "number" ? feed.gapDetectedAt : undefined,
         gapDismissedAt: typeof feed.gapDismissedAt === "number" ? feed.gapDismissedAt : undefined,
         lastWindowSize: typeof feed.lastWindowSize === "number" ? feed.lastWindowSize : undefined,
+        gapRecoveryAttemptedAt:
+            typeof feed.gapRecoveryAttemptedAt === "number" ? feed.gapRecoveryAttemptedAt : undefined,
+        gapRecoveredCount:
+            typeof feed.gapRecoveredCount === "number" ? feed.gapRecoveredCount : undefined,
     };
 }
 
@@ -110,6 +118,8 @@ function normalizeBackupArticle(article: BackupArticle): Article {
             typeof article.receivedDate === "number" ? article.receivedDate : Date.now(),
         read: normalizeFlag(article.read),
         starred: normalizeFlag(article.starred),
+        recovered: article.recovered === true ? true : undefined,
+        recoveredFrom: typeof article.recoveredFrom === "string" ? article.recoveredFrom : undefined,
         words: Array.isArray(article.words)
             ? article.words.filter((word): word is string => typeof word === "string")
             : undefined,
