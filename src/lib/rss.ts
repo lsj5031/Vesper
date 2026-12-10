@@ -350,17 +350,9 @@ export async function fetchFeed(
 
                         for (const proxyUrl of proxyUrls) {
                             try {
-                                const controller = new AbortController();
-                                const timeoutId = setTimeout(
-                                    () => controller.abort(),
-                                    RSS_CONFIG.FETCH_TIMEOUT_MS
-                                );
-                                let response: Response;
-                                try {
-                                    response = await fetch(proxyUrl, { signal: controller.signal });
-                                } finally {
-                                    clearTimeout(timeoutId);
-                                }
+                                const response = await fetch(proxyUrl, {
+                                    signal: AbortSignal.timeout(RSS_CONFIG.FETCH_TIMEOUT_MS),
+                                });
                                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
                                 const text = await response.text();

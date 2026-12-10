@@ -58,7 +58,7 @@ $: {
 
         if (searchTokens.length > 0) {
             // Use the longest token first to keep the candidate set as small as possible.
-            const [firstToken, ...remainingTokens] = [...searchTokens].sort(
+            const [firstToken, ...remainingTokens] = searchTokens.toSorted(
                 (left, right) => right.length - left.length
             );
 
