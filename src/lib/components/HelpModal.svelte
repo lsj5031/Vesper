@@ -47,7 +47,7 @@ $: isDark = $themeMode === "dark";
     aria-labelledby="help-title"
     in:scale={{ start: 0.95, duration: motionDuration(300), easing: quintOut }}
 >
-    <div class="p-6">
+    <div class="p-6 max-h-[90vh] overflow-y-auto">
         <div class="mb-6">
             <h2
                 id="help-title"
