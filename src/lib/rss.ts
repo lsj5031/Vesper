@@ -4,6 +4,7 @@ import { tokenize } from "./search";
 import { refreshProgress } from "./stores";
 import { get } from "svelte/store";
 import { logger } from "./logger";
+import { buildPagedUrls, waybackVariants, cdxQueryUrl, parseWarcPayload, extractArchiveTodayXml, isGapCovered, recoveryCooldownActive } from "./recovery";
 
 import { RSS_CONFIG, ARTICLE_CONFIG } from "./config";
 import { userSettings } from "./stores";
@@ -20,6 +21,7 @@ type PreparedArticle = {
     author?: string;
     isoDate: string;
     receivedDate: number;
+    dateEstimated?: boolean;
 };
 
 type ParsedFeedLinkObject = {
@@ -40,6 +42,7 @@ type ParsedFeedItem = {
     author?: string;
     isoDate?: string;
     pubDate?: string;
+    dateEstimated?: boolean; // true when isoDate was synthesized from now()/empty
 };
 
 type ParsedFeed = {
@@ -48,6 +51,28 @@ type ParsedFeed = {
     description: string;
     items: ParsedFeedItem[];
 };
+
+export interface FeedGapInput {
+    incomingGuids: readonly string[];
+    existingGuids: ReadonlySet<string>;
+    windowSize: number;
+    prevWindowSize?: number;
+    baselineCount: number;
+    incomingMinRealIsoDate?: string;
+    storedNewestIsoDate?: string;
+}
+
+// A gap is suspected when a full (non-shrunken) window after our newest stored
+// article contains no overlap with what we already have. The date guard rules
+// out GUID-churn false positives; estimated-date items are excluded by the caller.
+export function detectFeedGap(input: FeedGapInput): boolean {
+    if (!(input.baselineCount > 0)) return false;
+    if (!(input.windowSize > 0)) return false;
+    if (input.prevWindowSize !== undefined && input.windowSize < input.prevWindowSize) return false;
+    if (input.incomingGuids.some((guid) => input.existingGuids.has(guid))) return false;
+    if (!input.incomingMinRealIsoDate || !input.storedNewestIsoDate) return false;
+    return input.incomingMinRealIsoDate > input.storedNewestIsoDate;
+}
 
 const FEED_PROXY_BASE = (import.meta.env.VITE_FEED_PROXY_BASE || "").trim();
 const inFlightFeedRequests = new Map<string, Promise<ParsedFeed>>();
@@ -188,7 +213,7 @@ function looksLikeHtml(text: string, contentType: string | null): boolean {
 }
 
 // Parse RSS/Atom feed directly from XML (client-side)
-function parseFeedXml(xmlText: string): ParsedFeed {
+export function parseFeedXml(xmlText: string): ParsedFeed {
     const parser = new DOMParser();
     const xmlDoc = parser.parseFromString(xmlText, "text/xml");
 
@@ -248,6 +273,7 @@ function parseFeedXml(xmlText: string): ParsedFeed {
             summary,
             pubDate,
             isoDate: isoDate || new Date().toISOString(),
+            dateEstimated: isoDate ? undefined : true,
             "dc:creator": creator,
             author: creator,
         };
@@ -406,6 +432,31 @@ export async function fetchFeed(
     }
 }
 
+function prepareItems(feed: Feed, items: ParsedFeedItem[]): PreparedArticle[] {
+    const receivedDate = Date.now();
+    const preparedArticlesByGuid = new Map<string, PreparedArticle>();
+    for (const item of items) {
+        const resolvedLink = resolveItemLink(item, feed);
+        const commentsLink = typeof item.comments === 'string' ? item.comments : '';
+        const guidCandidate = [item.guid, item.id, commentsLink, item.link, item.title].find(
+            (candidate): candidate is string => typeof candidate === 'string' && candidate.trim() !== ''
+        );
+        const stableFallbackGuid = resolvedLink || ((item.title ?? '').trim() + '|' + (item.isoDate ?? '') + '|' + (feed.id ?? ''));
+        const guid = guidCandidate || stableFallbackGuid;
+        if (preparedArticlesByGuid.has(guid)) continue;
+        preparedArticlesByGuid.set(guid, {
+            guid,
+            title: item.title || 'Untitled',
+            link: resolvedLink,
+            contentRaw: item['content:encoded'] || item.content || item.summary || '',
+            author: item.creator || item['dc:creator'],
+            isoDate: item.isoDate || new Date().toISOString(),
+            receivedDate,
+            dateEstimated: item.dateEstimated || !item.isoDate ? true : undefined,
+        });
+    }
+    return Array.from(preparedArticlesByGuid.values());
+}
 export async function syncFeed(
     feed: Feed,
     _unreadLimit = ARTICLE_CONFIG.UNREAD_LIMIT,
@@ -419,43 +470,7 @@ export async function syncFeed(
 
         // Keep the first pass cheap so duplicate items do not pay the sanitize/tokenize cost.
         const items = Array.isArray(data.items) ? data.items : [];
-        const receivedDate = Date.now();
-        const preparedArticlesByGuid = new Map<string, PreparedArticle>();
-
-        for (const item of items) {
-            const resolvedLink = resolveItemLink(item, feed);
-            const commentsLink = typeof item.comments === "string" ? item.comments : "";
-            const guidCandidate = [
-                item.guid,
-                item.id,
-                commentsLink,
-                item.link,
-                item.title,
-            ].find(
-                (candidate): candidate is string =>
-                    typeof candidate === "string" && candidate.trim() !== ""
-            );
-
-            // Stable fallback GUID: derive from link, title+date to avoid duplicates on each sync
-            const stableFallbackGuid =
-                resolvedLink ||
-                `${(item.title ?? "").trim()}|${item.isoDate ?? ""}|${feed.id ?? ""}`;
-            const guid = guidCandidate || stableFallbackGuid;
-
-            if (preparedArticlesByGuid.has(guid)) continue;
-
-            preparedArticlesByGuid.set(guid, {
-                guid,
-                title: item.title || "Untitled",
-                link: resolvedLink,
-                contentRaw: item["content:encoded"] || item.content || item.summary || "",
-                author: item.creator || item["dc:creator"],
-                isoDate: item.isoDate || new Date().toISOString(),
-                receivedDate,
-            });
-        }
-
-        const preparedArticles = Array.from(preparedArticlesByGuid.values());
+        const preparedArticles = prepareItems(feed, items);
 
         // Efficiently filter for NEW articles (check keys only)
         // This avoids loading full article content for entire history
@@ -473,6 +488,39 @@ export async function syncFeed(
         (existingKeys as unknown as [number, string][]).forEach(([, guid]) =>
             existingGuidsSet.add(guid)
         );
+
+        // Gap detection inputs, computed BEFORE inserting any new articles.
+        // Server JSON items may carry an empty isoDate; treat those as estimated.
+        const realIsoDates = items
+            .filter((item) => !item.dateEstimated && item.isoDate)
+            .map((item) => item.isoDate as string);
+        const incomingMinRealIsoDate =
+            realIsoDates.length > 0
+                ? realIsoDates.reduce((min, date) => (date < min ? date : min))
+                : undefined;
+
+        const baselineCount = await db.articles.where("feedId").equals(feed.id!).count();
+
+        let storedNewestIsoDate: string | undefined;
+        if (baselineCount > 0) {
+            // Newest stored date via the [feedId+isoDate] index (no full scan).
+            const newest = await db.articles
+                .where("[feedId+isoDate]")
+                .between([feed.id!, ""], [feed.id!, "9999"])
+                .reverse()
+                .first();
+            storedNewestIsoDate = newest?.isoDate || undefined;
+        }
+
+        const hasGap = detectFeedGap({
+            incomingGuids,
+            existingGuids: existingGuidsSet,
+            windowSize: items.length,
+            prevWindowSize: feed.lastWindowSize,
+            baselineCount,
+            incomingMinRealIsoDate,
+            storedNewestIsoDate,
+        });
 
         // Build lookups for backfilling missing links
         const preparedByGuid = new Map<string, PreparedArticle>();
@@ -592,6 +640,15 @@ export async function syncFeed(
                 title: nextFeedTitle,
                 lastFetched: syncCompletedAt,
                 error: undefined,
+                lastWindowSize: items.length,
+                ...(hasGap
+                    ? {
+                          gapNewerIso: incomingMinRealIsoDate,
+                          gapOlderIso: storedNewestIsoDate,
+                          gapDetectedAt: syncCompletedAt,
+                          gapDismissedAt: undefined,
+                      }
+                    : {}),
             });
 
             for (const article of articlesNeedingLinkUpdate) {
@@ -627,6 +684,10 @@ export async function syncFeed(
             }
         });
 
+        if (hasGap || (feed.gapDetectedAt && feed.gapDismissedAt !== feed.gapDetectedAt)) {
+            void recoverFeedGap(feed).catch(() => {});
+        }
+
         return {
             unread: allNewArticles.length,
             archived: 0,
@@ -649,6 +710,224 @@ function feedWebsiteLink(link: unknown, fallback: string): string {
     return fallback;
 }
 
+
+const RECOVERY_TIMEOUT_MS = 12000;
+const RECOVERY_ITEM_CAP = 500;
+
+type IngestResult = { count: number; oldestRealIso?: string; hadOverlap: boolean };
+
+async function ingestRecoveredInternal(feed: Feed, itemsRaw: ParsedFeedItem[], source: string, maxItems: number): Promise<IngestResult> {
+    const empty: IngestResult = { count: 0, hadOverlap: false };
+    if (!feed.id || !Array.isArray(itemsRaw) || itemsRaw.length === 0 || maxItems <= 0) return empty;
+    const prepared = prepareItems(feed, itemsRaw);
+    if (prepared.length === 0) return empty;
+    const existingKeys = await db.articles.where('[feedId+guid]').anyOf(prepared.map((g) => [feed.id!, g.guid])).keys();
+    const existing = new Set<string>();
+    (existingKeys as unknown as [number, string][]).forEach(([, guid]) => existing.add(guid));
+    const hadOverlap = prepared.some((a) => existing.has(a.guid));
+    const fresh = prepared.filter((a) => !existing.has(a.guid)).slice(0, maxItems);
+    if (fresh.length === 0) return { count: 0, hadOverlap };
+    let oldestRealIso: string | undefined;
+    for (const a of fresh) { if (!a.dateEstimated && a.isoDate && (!oldestRealIso || a.isoDate < oldestRealIso)) oldestRealIso = a.isoDate; }
+    const contentByGuid = new Map<string, string>();
+    const articles: Article[] = fresh.map((article) => {
+        const cleanContent = sanitize(article.contentRaw);
+        const snippetText = cleanContent.replace(/<[^>]*>?/gm, '');
+        contentByGuid.set(article.guid, cleanContent);
+        return {
+            feedId: feed.id!, guid: article.guid, title: article.title, link: article.link,
+            snippet: snippetText.length > ARTICLE_CONFIG.SNIPPET_LENGTH ? snippetText.substring(0, ARTICLE_CONFIG.SNIPPET_LENGTH) + '...' : snippetText,
+            author: article.author, isoDate: article.isoDate, receivedDate: article.receivedDate,
+            read: 1, starred: 0, recovered: true, recoveredFrom: source,
+            words: tokenize(article.title + ' ' + cleanContent),
+        };
+    });
+    await db.transaction('rw', db.articles, db.articleBodies, async () => {
+        await db.articles.bulkAdd(articles);
+        const inserted = await db.articles.where('[feedId+guid]').anyOf(articles.map((a) => [feed.id!, a.guid])).toArray();
+        const bodies: ArticleBody[] = inserted.filter((a): a is Article & { id: number } => a.id !== undefined).map((a) => ({ articleId: a.id, feedId: a.feedId, content: contentByGuid.get(a.guid) ?? '' }));
+        if (bodies.length > 0) await db.articleBodies.bulkPut(bodies);
+    });
+    return { count: articles.length, oldestRealIso, hadOverlap };
+}
+
+export async function ingestRecovered(feed: Feed, items: ParsedFeedItem[], source: string): Promise<number> {
+    try { return (await ingestRecoveredInternal(feed, items, source, RECOVERY_ITEM_CAP)).count; } catch { return 0; }
+}
+export const ingestRecoveredItems = ingestRecovered;
+
+async function recoveryFetchText(url: string, init?: RequestInit): Promise<string> {
+    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(RECOVERY_TIMEOUT_MS) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.text();
+}
+
+function parseXmlItems(text: string): ParsedFeedItem[] {
+    const payload = parseWarcPayload(text);
+    return parseFeedXml(payload || text).items || [];
+}
+
+async function tryFetchFeedItems(url: string): Promise<ParsedFeedItem[]> {
+    try { const data = await fetchFeed(url, 1 as 2); return Array.isArray(data.items) ? data.items : []; }
+    catch { return parseXmlItems(await recoveryFetchText(url)); }
+}
+
+function evenlySpaced<T>(arr: T[], k: number): T[] {
+    if (k <= 0 || arr.length === 0) return [];
+    if (arr.length <= k) return arr.slice();
+    if (k === 1) return [arr[Math.floor(arr.length / 2)]];
+    const out: T[] = [];
+    for (let i = 0; i < k; i++) out.push(arr[Math.round((i * (arr.length - 1)) / (k - 1))]);
+    return out;
+}
+
+function extractTimestamps(json: unknown): string[] {
+    const out: string[] = [];
+    const pushVal = (v: unknown) => { if (typeof v === 'string' && /^\d{14}/.test(v) && !out.includes(v)) out.push(v.slice(0, 14)); };
+    if (Array.isArray(json)) {
+        for (const row of json) {
+            if (Array.isArray(row)) pushVal(row[0]);
+            else if (row && typeof row === 'object') { const r = row as Record<string, unknown>; pushVal(r.timestamp ?? r.tstamp ?? r.id); }
+        }
+    }
+    return out;
+}
+
+let recoveryChain: Promise<unknown> = Promise.resolve();
+
+/** Enqueue a recovery run: at most one cascade at a time across all feeds. */
+export function recoverFeedGap(feed: Feed): Promise<{ attempted: boolean; recovered: number; sources: string[] }> {
+    const run = recoveryChain.then(() => recoverFeedGapInternal(feed));
+    recoveryChain = run.then(
+        () => undefined,
+        () => undefined
+    );
+    return run;
+}
+
+async function recoverFeedGapInternal(feed: Feed): Promise<{ attempted: boolean; recovered: number; sources: string[] }> {
+    let attempted = false;
+    let total = 0;
+    const sources: string[] = [];
+    try {
+        if (!feed.id) return { attempted: false, recovered: 0, sources: [] };
+        const stored = await db.feeds.get(feed.id);
+        const fresh: Feed = stored || feed;
+        if (!fresh.gapDetectedAt) return { attempted: false, recovered: 0, sources: [] };
+        if (fresh.gapDismissedAt !== undefined && fresh.gapDismissedAt === fresh.gapDetectedAt) return { attempted: false, recovered: 0, sources: [] };
+        if (recoveryCooldownActive(fresh.gapLastRecoveryAttemptAt, fresh.gapDetectedAt)) return { attempted: false, recovered: 0, sources: [] };
+        const attemptAt = Date.now();
+        await db.feeds.update(feed.id, { gapLastRecoveryAttemptAt: attemptAt });
+        fresh.gapLastRecoveryAttemptAt = attemptAt;
+        attempted = true;
+        let oldest: string | undefined;
+        const covered = () => isGapCovered(oldest, fresh.gapOlderIso);
+        const ingest = async (items: ParsedFeedItem[], source: string): Promise<IngestResult> => {
+            if (!items || items.length === 0 || total >= RECOVERY_ITEM_CAP) return { count: 0, hadOverlap: false };
+            const res = await ingestRecoveredInternal(fresh, items, source, RECOVERY_ITEM_CAP - total);
+            if (res.count > 0) { total += res.count; if (!sources.includes(source)) sources.push(source); if (res.oldestRealIso && (!oldest || res.oldestRealIso < oldest)) oldest = res.oldestRealIso; }
+            return res;
+        };
+        const fromIso = fresh.gapOlderIso || fresh.gapNewerIso || new Date(0).toISOString();
+        const toIso = fresh.gapNewerIso || new Date().toISOString();
+
+        // WP-PAGED
+        try {
+            for (const url of buildPagedUrls(fresh.url, 5)) {
+                if (covered() || total >= RECOVERY_ITEM_CAP) break;
+                let items: ParsedFeedItem[] = [];
+                try { items = (await fetchFeed(url, 1 as 2)).items || []; } catch { break; }
+                if (items.length === 0) break;
+                const res = await ingest(items, 'wordpress-archive');
+                if (res.count === 0 || res.hadOverlap) break;
+            }
+        } catch { /* per-source isolation */ }
+
+        // WAYBACK
+        try {
+            let tried = 0;
+            for (const variant of waybackVariants(fresh.url)) {
+                if (covered() || total >= RECOVERY_ITEM_CAP || tried >= 8) break;
+                try {
+                    const text = await recoveryFetchText(cdxQueryUrl(variant, fromIso, toIso));
+                    let json: unknown; try { json = JSON.parse(text); } catch { continue; }
+                    const picked = evenlySpaced(extractTimestamps(json), 8 - tried);
+                    for (const ts of picked) {
+                        if (covered() || total >= RECOVERY_ITEM_CAP || tried >= 8) break;
+                        tried++;
+                        try { await ingest(await tryFetchFeedItems('https://web.archive.org/web/' + ts + 'id_/' + variant), 'web.archive.org'); } catch { /* skip snapshot */ }
+                    }
+                } catch { continue; }
+            }
+        } catch { /* per-source isolation */ }
+
+        // COMMONCRAWL
+        try {
+            const records: { filename: string; offset: number; length: number }[] = [];
+            let collections: { id?: string; 'cdx-api'?: string }[] = [];
+            try { const t = await recoveryFetchText('https://index.commoncrawl.org/collinfo.json'); const j: unknown = JSON.parse(t); if (Array.isArray(j)) collections = j.slice(0, 3) as typeof collections; } catch { collections = []; }
+            for (const coll of collections) {
+                if (records.length >= 3) break;
+                try {
+                    const api = coll['cdx-api'] || ('https://index.commoncrawl.org/' + (coll.id || '') + '-index');
+                    const sep = api.includes('?') ? '&' : '?';
+                    const t = await recoveryFetchText(api + sep + 'url=' + encodeURIComponent(fresh.url) + '&output=json');
+                    for (const line of t.split('\n')) {
+                        if (records.length >= 3) break;
+                        const s = line.trim(); if (!s.startsWith('{')) continue;
+                        try { const rec = JSON.parse(s) as Record<string, unknown>; const filename = String(rec.filename ?? ''); const offset = Number(rec.offset ?? 0); const length = Number(rec.length ?? 0); if (filename && length > 0) records.push({ filename, offset, length }); } catch { /* skip line */ }
+                    }
+                } catch { continue; }
+            }
+            for (const rec of records) {
+                if (covered() || total >= RECOVERY_ITEM_CAP) break;
+                try {
+                    const t = await recoveryFetchText('https://data.commoncrawl.org/' + rec.filename, { headers: { Range: 'bytes=' + rec.offset + '-' + (rec.offset + rec.length - 1) } });
+                    const payload = parseWarcPayload(t);
+                    if (payload) await ingest(parseFeedXml(payload).items || [], 'commoncrawl');
+                } catch { /* skip record */ }
+            }
+        } catch { /* per-source isolation */ }
+
+        // ARQUIVO
+        try {
+            let tried = 0;
+            for (const variant of waybackVariants(fresh.url).slice(0, 2)) {
+                if (covered() || total >= RECOVERY_ITEM_CAP || tried >= 5) break;
+                try {
+                    const t = await recoveryFetchText('https://arquivo.pt/wayback/cdx?url=' + encodeURIComponent(variant) + '&output=json');
+                    let json: unknown; try { json = JSON.parse(t); } catch { continue; }
+                    for (const ts of extractTimestamps(json).slice(0, 5 - tried)) {
+                        if (covered() || total >= RECOVERY_ITEM_CAP || tried >= 5) break;
+                        tried++;
+                        try { await ingest(await tryFetchFeedItems('https://arquivo.pt/noFrame/replay/' + ts + '/' + variant), 'arquivo.pt'); } catch { /* skip snapshot */ }
+                    }
+                } catch { continue; }
+            }
+        } catch { /* per-source isolation */ }
+
+        // ARCHIVE.TODAY
+        try {
+            if (!covered() && total < RECOVERY_ITEM_CAP) {
+                let xml = '';
+                try { const t = await recoveryFetchText('/api/fetch-feed?url=' + encodeURIComponent('https://archive.ph/newest/' + fresh.url) + '&raw=1'); xml = extractArchiveTodayXml(t); } catch { xml = ''; }
+                if (!xml) { try { xml = extractArchiveTodayXml(await recoveryFetchText('https://archive.ph/newest/' + fresh.url)); } catch { xml = ''; } }
+                if (xml) { try { await ingest(parseFeedXml(xml).items || [], 'archive.today'); } catch { /* skip */ } }
+            }
+        } catch { /* per-source isolation */ }
+
+        const nowCovered = covered();
+        if (total > 0 || nowCovered) {
+            await db.feeds.update(feed.id, {
+                ...(total > 0 ? { gapRecoveredCount: (fresh.gapRecoveredCount || 0) + total } : {}),
+                ...(nowCovered ? { gapDismissedAt: fresh.gapDetectedAt } : {}),
+            });
+        }
+        return { attempted: true, recovered: total, sources };
+    } catch {
+        return { attempted, recovered: total, sources };
+    }
+}
 export async function addNewFeed(url: string, folderId?: number) {
     const normalizedUrl = normalizeFeedUrl(url);
     const existingFeed = await db.feeds.where("url").equals(normalizedUrl).first();

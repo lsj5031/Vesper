@@ -12,7 +12,70 @@ import { motionDuration } from "../motion";
 
 let dialogEl: HTMLDialogElement | null = null;
 
-onMount(() => openDialog(dialogEl, "[data-safe-action]"));
+onMount(() => {
+    openDialog(dialogEl, "[data-safe-action]");
+    void initStorage();
+});
+
+function getStorageManager(): StorageManager | null {
+    if (typeof navigator === "undefined" || !navigator.storage) return null;
+    const storage = navigator.storage;
+    return typeof storage.persist === "function" && typeof storage.persisted === "function"
+        ? storage
+        : null;
+}
+
+let storageSupported = getStorageManager() !== null;
+let storagePersistent: boolean | null = null;
+let storageUsage: number | undefined;
+let storageQuota: number | undefined;
+
+async function refreshStorage() {
+    const storage = getStorageManager();
+    storageSupported = storage !== null;
+    if (!storage) return;
+    try {
+        storagePersistent = await storage.persisted();
+    } catch {
+        storagePersistent = null;
+    }
+    if (typeof storage.estimate === "function") {
+        try {
+            const estimate = await storage.estimate();
+            storageUsage = estimate.usage;
+            storageQuota = estimate.quota;
+        } catch {
+            storageUsage = undefined;
+            storageQuota = undefined;
+        }
+    }
+}
+
+async function initStorage() {
+    const storage = getStorageManager();
+    if (!storage) return;
+    try {
+        await storage.persist();
+    } catch {
+        // Best-effort: persisted() below reports the actual state.
+    }
+    await refreshStorage();
+}
+
+async function handleRequestPersistentStorage() {
+    const storage = getStorageManager();
+    if (!storage) return;
+    try {
+        await storage.persist();
+    } catch {
+        // Fall through: refreshStorage() reports the actual state.
+    }
+    await refreshStorage();
+}
+
+function formatMb(bytes: number) {
+    return (bytes / (1024 * 1024)).toFixed(1);
+}
 
 function close() {
     dialogEl?.close();
@@ -362,6 +425,49 @@ async function handleBackupSelect(e: Event) {
                     on:change={handleBackupSelect}
                     accept=".json"
                 />
+            </div>
+
+            <!-- Storage -->
+            <div class="space-y-2">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-o3-teal">Storage</h3>
+                <div aria-live="polite" class="space-y-1">
+                    {#if !storageSupported}
+                        <p
+                            class="text-xs"
+                            style={`color:${isDark ? "var(--o3-color-palette-black-40)" : "var(--o3-color-palette-black-70)"}`}
+                        >
+                            Not supported in this browser
+                        </p>
+                    {:else}
+                        <p
+                            class="text-xs"
+                            style={`color:${isDark ? "var(--o3-color-palette-black-40)" : "var(--o3-color-palette-black-70)"}`}
+                        >
+                            Offline storage: {storagePersistent === null
+                                ? "checking…"
+                                : storagePersistent
+                                  ? "persistent"
+                                  : "best-effort (browser may evict)"}
+                        </p>
+                        {#if storageUsage !== undefined}
+                            <p
+                                class="text-xs"
+                                style={`color:${isDark ? "var(--o3-color-palette-black-40)" : "var(--o3-color-palette-black-70)"}`}
+                            >
+                                Using {formatMb(storageUsage)} MB{#if storageQuota !== undefined}
+                                    of {formatMb(storageQuota)} MB{/if}
+                            </p>
+                        {/if}
+                    {/if}
+                </div>
+                {#if storageSupported}
+                    <button
+                        class="btn-vesper-secondary btn-vesper-small w-full"
+                        on:click={handleRequestPersistentStorage}
+                    >
+                        Request persistent storage
+                    </button>
+                {/if}
             </div>
         </div>
 

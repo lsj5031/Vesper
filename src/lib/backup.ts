@@ -16,6 +16,13 @@ type BackupFeed = {
     lastFetched?: unknown;
     favicon?: unknown;
     error?: unknown;
+    gapNewerIso?: unknown;
+    gapOlderIso?: unknown;
+    gapDetectedAt?: unknown;
+    gapDismissedAt?: unknown;
+    lastWindowSize?: unknown;
+    gapLastRecoveryAttemptAt?: unknown;
+    gapRecoveredCount?: unknown;
 };
 
 type BackupFolder = {
@@ -37,6 +44,8 @@ type BackupArticle = {
     receivedDate?: unknown;
     read?: unknown;
     starred?: unknown;
+    recovered?: unknown;
+    recoveredFrom?: unknown;
     words?: unknown;
 };
 
@@ -72,6 +81,15 @@ function normalizeBackupFeed(feed: BackupFeed): Feed {
         lastFetched: typeof feed.lastFetched === "number" ? feed.lastFetched : undefined,
         favicon: typeof feed.favicon === "string" ? feed.favicon : undefined,
         error: typeof feed.error === "string" ? feed.error : undefined,
+        gapNewerIso: typeof feed.gapNewerIso === "string" ? feed.gapNewerIso : undefined,
+        gapOlderIso: typeof feed.gapOlderIso === "string" ? feed.gapOlderIso : undefined,
+        gapDetectedAt: typeof feed.gapDetectedAt === "number" ? feed.gapDetectedAt : undefined,
+        gapDismissedAt: typeof feed.gapDismissedAt === "number" ? feed.gapDismissedAt : undefined,
+        lastWindowSize: typeof feed.lastWindowSize === "number" ? feed.lastWindowSize : undefined,
+        gapLastRecoveryAttemptAt:
+            typeof feed.gapLastRecoveryAttemptAt === "number" ? feed.gapLastRecoveryAttemptAt : undefined,
+        gapRecoveredCount:
+            typeof feed.gapRecoveredCount === "number" ? feed.gapRecoveredCount : undefined,
     };
 }
 
@@ -100,6 +118,8 @@ function normalizeBackupArticle(article: BackupArticle): Article {
             typeof article.receivedDate === "number" ? article.receivedDate : Date.now(),
         read: normalizeFlag(article.read),
         starred: normalizeFlag(article.starred),
+        recovered: article.recovered === true ? true : undefined,
+        recoveredFrom: typeof article.recoveredFrom === "string" ? article.recoveredFrom : undefined,
         words: Array.isArray(article.words)
             ? article.words.filter((word): word is string => typeof word === "string")
             : undefined,

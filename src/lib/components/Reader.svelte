@@ -200,6 +200,16 @@ function scrollToTop() {
                             >
                                 News
                             </span>
+                            {#if $articleStore.recovered === true}
+                                <span
+                                    class="text-[10px] px-1.5 py-0.5 rounded-sm font-bold uppercase tracking-wider border border-o3-teal text-o3-teal"
+                                    title={$articleStore.recoveredFrom
+                                        ? `Recovered from ${$articleStore.recoveredFrom}`
+                                        : undefined}
+                                >
+                                    Recovered
+                                </span>
+                            {/if}
                             {#if $currentFeed}
                                 <button
                                     class="text-xs text-o3-claret hover:underline uppercase tracking-widest font-bold opacity-60 hover:opacity-100 transition-opacity"

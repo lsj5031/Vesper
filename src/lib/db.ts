@@ -15,6 +15,13 @@ export interface Feed {
     lastFetched?: number;
     favicon?: string;
     error?: string; // Last fetch error if any
+    gapNewerIso?: string; // ISO date of oldest item in the window that revealed the gap (missing items are older than this)
+    gapOlderIso?: string; // ISO date of newest stored item before the gap (missing items are newer than this)
+    gapDetectedAt?: number; // When the gap was detected (epoch ms)
+    gapDismissedAt?: number; // When this detection was dismissed; active iff !== gapDetectedAt
+    lastWindowSize?: number; // Item count of the previous fetch window
+    gapLastRecoveryAttemptAt?: number; // When gap recovery was last attempted (epoch ms); re-attempt after cooldown
+    gapRecoveredCount?: number; // Total articles recovered for detected gaps
 }
 
 export interface Article {
@@ -30,6 +37,8 @@ export interface Article {
     receivedDate: number; // When we fetched it
     read: 0 | 1; // Boolean stored as number for easier indexing if needed
     starred: 0 | 1;
+    recovered?: boolean; // True when ingested via gap recovery (stored read)
+    recoveredFrom?: string; // Recovery source key (e.g. 'web.archive.org')
     words?: string[]; // Search tokens
 }
 
