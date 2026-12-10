@@ -10,17 +10,6 @@ import { prefersReducedMotion, scrollBehavior } from "../motion";
 
 type ReaderArticle = Article & { content: string };
 
-// TODO(integrator): drop shim once R1 adds Article.recovered/recoveredFrom to db.ts
-type RecoveredFields = { recovered?: boolean; recoveredFrom?: string };
-
-function isRecovered(article: ReaderArticle): boolean {
-    return (article as ReaderArticle & RecoveredFields).recovered === true;
-}
-
-function recoveredFrom(article: ReaderArticle): string | undefined {
-    return (article as ReaderArticle & RecoveredFields).recoveredFrom;
-}
-
 // READ-ONLY query - just fetch the article
 $: articleStore = liveQuery(async () => {
     if (!$selectedArticleId) return null;
@@ -211,11 +200,11 @@ function scrollToTop() {
                             >
                                 News
                             </span>
-                            {#if isRecovered($articleStore)}
+                            {#if $articleStore.recovered === true}
                                 <span
                                     class="text-[10px] px-1.5 py-0.5 rounded-sm font-bold uppercase tracking-wider border border-o3-teal text-o3-teal"
-                                    title={recoveredFrom($articleStore)
-                                        ? `Recovered from ${recoveredFrom($articleStore)}`
+                                    title={$articleStore.recoveredFrom
+                                        ? `Recovered from ${$articleStore.recoveredFrom}`
                                         : undefined}
                                 >
                                     Recovered
