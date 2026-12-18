@@ -6,6 +6,16 @@ An elegant, offline-first RSS reader inspired by the Financial Times.
 
 **Try it live:** [reader.liu.nz](https://reader.liu.nz)
 
+[![Vesper promo video: title, the welcome dialog, the three-pane reader in light and dark, zen mode, search, shortcuts and settings](docs/media/vesper-promo-poster.png)](docs/media/vesper-promo.mp4)
+
+**The 39-second promo (silent)** — built from real screenshots of the running app:
+[MP4](docs/media/vesper-promo.mp4) ·
+[WebM](docs/media/vesper-promo.webm) ·
+[GIF](docs/media/vesper-promo.gif) ·
+[Poster](docs/media/vesper-promo-poster.png).
+Rebuild it with `python tools/promo/build_promo.py`
+(see [`tools/promo/README.md`](tools/promo/README.md)).
+
 ![Vesper](./vesper.ico)
 
 ## Features

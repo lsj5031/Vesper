@@ -7,6 +7,7 @@
     import { themeMode } from '../stores';
     import { STARTER_FEEDS } from '../config';
     import { openDialog, onDialogClosed } from '../dialog';
+    import { resolve } from '$app/paths';
 
     const feedCountStore = liveQuery(() => db.feeds.count());
 
@@ -280,7 +281,7 @@
                 </div>
             </div>
 
-            <div class="mt-8 text-center">
+            <div class="mt-8 text-center flex items-center justify-center gap-4">
                 <button
                     class="btn-vesper-text"
                     on:click={close}
@@ -288,6 +289,15 @@
                 >
                     Skip for now
                 </button>
+                <span class="text-o3-black-40" aria-hidden="true">·</span>
+                <a
+                    href={resolve('/promo/vesper-promo.mp4')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn-vesper-text"
+                >
+                    Watch the promo
+                </a>
             </div>
         </div>
     </dialog>
